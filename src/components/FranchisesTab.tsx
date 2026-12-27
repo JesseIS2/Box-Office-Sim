@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Franchise } from '../types/Franchise';
 import { Series } from '../types/Series';
 import { Contract } from '../types/Contract';
@@ -13,6 +14,7 @@ interface FranchisesTabProps {
   people: Person[];
   movies: Movie[];
   studios: Studio[];
+  playerStudioId: string;
   onSelectFranchise: (franchiseId: string) => void;
   onSelectMovie: (movieId: string) => void;
 }
@@ -32,9 +34,11 @@ export function FranchisesTab({
   people,
   movies,
   studios,
+  playerStudioId,
   onSelectFranchise,
   onSelectMovie
 }: FranchisesTabProps) {
+  const [onlyMine, setOnlyMine] = useState(false);
   const movieById = new Map(movies.map((m) => [m.id, m]));
   const studioById = new Map(studios.map((s) => [s.id, s]));
   const personById = new Map(people.map((p) => [p.id, p]));
@@ -48,11 +52,23 @@ export function FranchisesTab({
     );
   }
 
-  const sorted = [...franchises].sort((a, b) => b.popularity - a.popularity);
+  const visible = onlyMine ? franchises.filter((f) => f.studioId === playerStudioId) : franchises;
+  const sorted = [...visible].sort((a, b) => b.popularity - a.popularity);
 
   return (
-    <div className="movie-grid">
-      {sorted.map((franchise) => {
+    <div>
+      <div className="people-toolbar">
+        <label>
+          <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
+          Only my franchises
+        </label>
+      </div>
+
+      {sorted.length === 0 ? (
+        <p className="placeholder-note">You don't own any franchises yet.</p>
+      ) : (
+        <div className="movie-grid">
+          {sorted.map((franchise) => {
         const franchiseSeries = series.filter((s) => s.franchiseId === franchise.id);
         const franchiseContracts = contracts.filter((c) => c.franchiseId === franchise.id && c.moviesRemaining > 0);
         return (
@@ -103,8 +119,10 @@ export function FranchisesTab({
               ))
             )}
           </div>
-        );
-      })}
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,8 @@ ipcMain.handle('storage:save', (_event, key: string, data: unknown) => {
   return true;
 });
 
+ipcMain.handle('app:getVersion', () => app.getVersion());
+
 ipcMain.handle('storage:load', (_event, key: string) => {
   const file = dataFilePath(key);
   if (!fs.existsSync(file)) return null;
@@ -32,6 +34,22 @@ ipcMain.handle('storage:load', (_event, key: string) => {
     return null;
   }
 });
+
+// Updater status is otherwise invisible - checkForUpdatesAndNotify() only ever logged
+// failures to the (production-invisible) main-process console. Forwarding every stage to
+// the renderer lets the version banner actually show what's happening instead of silently
+// doing nothing from the player's point of view.
+export type UpdaterStatus =
+  | { state: 'checking' }
+  | { state: 'available'; version: string }
+  | { state: 'not-available' }
+  | { state: 'downloading'; percent: number }
+  | { state: 'downloaded'; version: string }
+  | { state: 'error'; message: string };
+
+function sendUpdaterStatus(win: BrowserWindow, status: UpdaterStatus) {
+  if (!win.isDestroyed()) win.webContents.send('updater:status', status);
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -53,16 +71,25 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
+
+  return win;
 }
 
 app.whenReady().then(() => {
-  createWindow();
+  const win = createWindow();
 
   // Packaged builds only - there's no update feed (or app-update.yml) to check against
-  // when running from source. Silently downloads in the background and prompts to
-  // restart once the update is ready; errors just get logged, never surfaced to the
-  // player mid-game.
+  // when running from source.
   if (!isDev) {
+    autoUpdater.on('checking-for-update', () => sendUpdaterStatus(win, { state: 'checking' }));
+    autoUpdater.on('update-available', (info) => sendUpdaterStatus(win, { state: 'available', version: info.version }));
+    autoUpdater.on('update-not-available', () => sendUpdaterStatus(win, { state: 'not-available' }));
+    autoUpdater.on('download-progress', (progress) =>
+      sendUpdaterStatus(win, { state: 'downloading', percent: Math.round(progress.percent) })
+    );
+    autoUpdater.on('update-downloaded', (info) => sendUpdaterStatus(win, { state: 'downloaded', version: info.version }));
+    autoUpdater.on('error', (err) => sendUpdaterStatus(win, { state: 'error', message: err.message }));
+
     autoUpdater.checkForUpdatesAndNotify().catch((err) => {
       console.error('Auto-update check failed:', err);
     });

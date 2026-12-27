@@ -24,6 +24,23 @@ body {
   padding: 2rem;
 }
 
+.version-banner {
+  position: fixed;
+  right: 0.6rem;
+  bottom: 0.4rem;
+  font-size: 0.75rem;
+  color: #8a8276;
+  background: rgba(18, 16, 14, 0.85);
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.version-banner-status {
+  color: #d9a441;
+}
+
 .placeholder-note {
   color: #a79e93;
 }

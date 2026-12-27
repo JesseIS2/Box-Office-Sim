@@ -8,11 +8,13 @@ import { acceptanceChance, dealValue, recommendedDeal, rollDeal } from '../engin
 import { ENERGY_COST_PER_ROLE, hasEnergyForRole } from '../engine/energy';
 import { CONTRACT_MOVIE_OPTIONS, contractPrepaymentCost, findActiveContractForCharacter } from '../engine/contracts';
 import { formatMoney } from '../utils/format';
+import { MoneyInput } from './MoneyInput';
 
 type CrewRole = CrewMember['role'];
 
 interface CastingDealProps {
   person: Person;
+  people: Person[];
   crew: CrewMember[];
   characters: Character[];
   franchiseId?: string;
@@ -32,6 +34,7 @@ function bestRole(person: Person): Role {
 
 export function CastingDeal({
   person,
+  people,
   crew,
   characters,
   franchiseId,
@@ -55,6 +58,8 @@ export function CastingDeal({
 
   const currentRoles = crew.filter((c) => c.personId === person.id).map((c) => c.role);
   const playingCharacter = characters.find((c) => c.actorId === person.id);
+  const incumbent = crew.find((c) => c.role === role && c.personId !== person.id);
+  const incumbentName = incumbent ? people.find((p) => p.id === incumbent.personId)?.name ?? 'Unknown' : undefined;
 
   // Renegotiating a role they already hold doesn't cost fresh energy - only a brand-new
   // hire does, and the Actor picker only ever offers unfilled characters, so it's always new.
@@ -127,6 +132,11 @@ export function CastingDeal({
         <span className="skill-hint">
           {starString(tier.stars)} {tier.label} {PRIMARY_SKILL_OF_ROLE[role]}
         </span>
+        {incumbentName && (
+          <div className="movie-meta">
+            Replaces {incumbentName}, currently crewed as {role} on this movie.
+          </div>
+        )}
       </div>
 
       {role === 'Actor' && (
@@ -192,13 +202,7 @@ export function CastingDeal({
       <div className="casting-deal-section casting-deal-terms">
         <label>
           Salary
-          <input
-            type="number"
-            min={0}
-            step={1000}
-            value={deal.salary}
-            onChange={(e) => updateDeal({ salary: Math.max(0, Number(e.target.value) || 0) })}
-          />
+          <MoneyInput value={deal.salary} onChange={(salary) => updateDeal({ salary })} />
         </label>
         <label>
           Points (% of box-office gross)

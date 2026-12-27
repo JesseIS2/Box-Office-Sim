@@ -1,8 +1,17 @@
+// Every crew position except Producer (a business role, not an artistic one - see
+// engine/reviews.ts's weighting, which excludes Producer from the score itself too) gets
+// its own category. Acting is further split by billing and by the nominee's own gender
+// (Person.gender), matching real-world Actor/Actress-style ceremonies but generalized to
+// all 3 genders in types/Person.ts rather than just two.
 export const AWARD_CATEGORIES = [
   'BestPicture',
   'BestDirector',
-  'BestLeadActor',
-  'BestSupportingActor',
+  'BestLeadActorMale',
+  'BestLeadActorFemale',
+  'BestLeadActorNonBinary',
+  'BestSupportingActorMale',
+  'BestSupportingActorFemale',
+  'BestSupportingActorNonBinary',
   'BestScreenplay',
   'BestCinematography',
   'BestEditing',
@@ -14,8 +23,12 @@ export type AwardCategory = (typeof AWARD_CATEGORIES)[number];
 export const AWARD_CATEGORY_LABELS: Record<AwardCategory, string> = {
   BestPicture: 'Best Picture',
   BestDirector: 'Best Director',
-  BestLeadActor: 'Best Lead Actor',
-  BestSupportingActor: 'Best Supporting Actor',
+  BestLeadActorMale: 'Best Actor (Lead)',
+  BestLeadActorFemale: 'Best Actress (Lead)',
+  BestLeadActorNonBinary: 'Best Lead Performance (Non-Binary)',
+  BestSupportingActorMale: 'Best Actor (Supporting)',
+  BestSupportingActorFemale: 'Best Actress (Supporting)',
+  BestSupportingActorNonBinary: 'Best Supporting Performance (Non-Binary)',
   BestScreenplay: 'Best Screenplay',
   BestCinematography: 'Best Cinematography',
   BestEditing: 'Best Editing',
@@ -41,6 +54,10 @@ export interface AwardEvent {
   type: EventType;
   budgetRule: BudgetRule;
   categories: AwardCategory[];
+  // Purely a UI accent (left border/badge color) so the 5 festivals are visually
+  // distinguishable at a glance - absent on events from before this existed, and on the
+  // 3 AwardsShows (which weren't asked to be color-coded).
+  color?: string;
   submissionDeadline: string; // ISO date
   nominationDate: string; // ISO date
   winnerDate: string; // ISO date

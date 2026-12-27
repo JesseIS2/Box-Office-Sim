@@ -7,37 +7,49 @@ import { uid } from '../utils/id';
 
 const NOMINEE_COUNT = 5;
 
-// Keeps exactly one upcoming/in-progress instance of each template around at all times -
-// called on load and after every week advance so new cycles spawn as old ones conclude.
+// Keep this many upcoming/in-progress instances of each template around at all times (not
+// just one) - lets the Awards/Festivals tab offer a "year" filter that always has more than
+// one real choice, instead of only ever showing a single cycle per event.
+const UPCOMING_INSTANCES_PER_TEMPLATE = 3;
+
 export function ensureUpcomingEvents(events: AwardEvent[], currentDate: string): AwardEvent[] {
   const currentYear = new Date(currentDate).getFullYear();
   const next = [...events];
 
   for (const template of AWARD_EVENT_TEMPLATES) {
-    const hasUpcoming = next.some((e) => e.templateId === template.id && e.winnerDate >= currentDate);
-    if (hasUpcoming) continue;
+    const existing = next.filter((e) => e.templateId === template.id);
+    const upcomingCount = existing.filter((e) => e.winnerDate >= currentDate).length;
+    const deficit = UPCOMING_INSTANCES_PER_TEMPLATE - upcomingCount;
+    if (deficit <= 0) continue;
 
-    let year = currentYear;
-    let dates = datesForTemplate(template, year);
-    if (dates.submissionDeadline < currentDate) {
+    // Always append after the latest year already queued for this template, so a later
+    // tick never regenerates a year that's already there.
+    let year =
+      existing.length > 0
+        ? Math.max(...existing.map((e) => new Date(`${e.winnerDate}T00:00:00`).getFullYear())) + 1
+        : currentYear;
+    if (existing.length === 0 && datesForTemplate(template, year).submissionDeadline < currentDate) {
       year += 1;
-      dates = datesForTemplate(template, year);
     }
 
-    next.push({
-      id: uid('award'),
-      templateId: template.id,
-      name: template.name,
-      type: template.type,
-      budgetRule: template.budgetRule,
-      categories: template.categories,
-      ...dates,
-      submittedMovieIds: [],
-      nominees: {},
-      winners: {},
-      nominationsAnnounced: false,
-      winnersAnnounced: false
-    });
+    for (let i = 0; i < deficit; i++) {
+      next.push({
+        id: uid('award'),
+        templateId: template.id,
+        name: template.name,
+        type: template.type,
+        budgetRule: template.budgetRule,
+        categories: template.categories,
+        color: template.color,
+        ...datesForTemplate(template, year),
+        submittedMovieIds: [],
+        nominees: {},
+        winners: {},
+        nominationsAnnounced: false,
+        winnersAnnounced: false
+      });
+      year += 1;
+    }
   }
 
   return next;
@@ -48,7 +60,19 @@ interface Candidate {
   score: number;
 }
 
-function candidateForCategory(category: AwardCategory, movie: Movie): Candidate | null {
+// Billing+gender rule for each acting category - every one of these pairs a Billing with
+// a Gender (types/Person.ts), so a nominee must match both to qualify. Keeping this as
+// data (not a chain of if/else) means a future category split only needs an entry here.
+const ACTING_CATEGORY_RULES: Partial<Record<AwardCategory, { billing: 'Lead' | 'Supporting'; gender: string }>> = {
+  BestLeadActorMale: { billing: 'Lead', gender: 'Male' },
+  BestLeadActorFemale: { billing: 'Lead', gender: 'Female' },
+  BestLeadActorNonBinary: { billing: 'Lead', gender: 'Non-Binary' },
+  BestSupportingActorMale: { billing: 'Supporting', gender: 'Male' },
+  BestSupportingActorFemale: { billing: 'Supporting', gender: 'Female' },
+  BestSupportingActorNonBinary: { billing: 'Supporting', gender: 'Non-Binary' }
+};
+
+function candidateForCategory(category: AwardCategory, movie: Movie, peopleById: Map<string, Person>): Candidate | null {
   if (!movie.review) return null;
 
   if (category === 'BestPicture') {
@@ -71,12 +95,13 @@ function candidateForCategory(category: AwardCategory, movie: Movie): Candidate 
     return { personId: best.personId, score: best.score };
   }
 
-  if (category === 'BestLeadActor' || category === 'BestSupportingActor') {
-    const billing = category === 'BestLeadActor' ? 'Lead' : 'Supporting';
+  const actingRule = ACTING_CATEGORY_RULES[category];
+  if (actingRule) {
     const matches = movie.review.personReviews.filter((pr) => {
       if (pr.role !== 'Actor') return false;
       const character = movie.characters.find((c) => c.actorId === pr.personId);
-      return character?.billing === billing;
+      if (character?.billing !== actingRule.billing) return false;
+      return peopleById.get(pr.personId)?.gender === actingRule.gender;
     });
     if (matches.length === 0) return null;
     const best = matches.reduce((a, b) => (b.score > a.score ? b : a));
@@ -86,7 +111,7 @@ function candidateForCategory(category: AwardCategory, movie: Movie): Candidate 
   return null;
 }
 
-function announceNominees(event: AwardEvent, movies: Movie[]): AwardEvent['nominees'] {
+function announceNominees(event: AwardEvent, movies: Movie[], peopleById: Map<string, Person>): AwardEvent['nominees'] {
   const submitted = movies.filter(
     (m) => event.submittedMovieIds.includes(m.id) && isBudgetEligible(event.budgetRule, m.budget)
   );
@@ -95,7 +120,7 @@ function announceNominees(event: AwardEvent, movies: Movie[]): AwardEvent['nomin
   for (const category of event.categories) {
     const candidates: Nominee[] = submitted
       .map((movie): Nominee | null => {
-        const candidate = candidateForCategory(category, movie);
+        const candidate = candidateForCategory(category, movie, peopleById);
         if (!candidate) return null;
         return { movieId: movie.id, personId: candidate.personId, score: candidate.score };
       })
@@ -144,20 +169,32 @@ export function autoSubmitMovies(
   cpuStudioIds: Set<string>,
   currentDate: string
 ): AwardEvent[] {
+  // A CPU movie should land in at most one Festival total (same "one at a time" rule the
+  // player follows by hand via premiereEventId) - tracked across the whole pass, not per
+  // event, since this function considers every Festival event in one call.
+  const cpuFestivalClaimed = new Set<string>();
+  for (const event of events) {
+    if (event.type !== 'Festival') continue;
+    for (const movieId of event.submittedMovieIds) cpuFestivalClaimed.add(movieId);
+  }
+
   return events.map((event) => {
     if (currentDate > event.submissionDeadline) return event;
 
     const newlyEligible = movies
-      .filter(
-        (m) =>
-          (event.type === 'AwardsShow' || cpuStudioIds.has(m.studioId)) &&
-          m.status === 'Released' &&
-          !event.submittedMovieIds.includes(m.id) &&
-          isBudgetEligible(event.budgetRule, m.budget)
-      )
+      .filter((m) => {
+        if (m.status !== 'Released') return false;
+        if (event.submittedMovieIds.includes(m.id)) return false;
+        if (!isBudgetEligible(event.budgetRule, m.budget)) return false;
+        if (event.type === 'AwardsShow') return true;
+        return cpuStudioIds.has(m.studioId) && !cpuFestivalClaimed.has(m.id);
+      })
       .map((m) => m.id);
 
     if (newlyEligible.length === 0) return event;
+    if (event.type === 'Festival') {
+      for (const id of newlyEligible) cpuFestivalClaimed.add(id);
+    }
     return { ...event, submittedMovieIds: [...event.submittedMovieIds, ...newlyEligible] };
   });
 }
@@ -177,12 +214,13 @@ export function processPremieres(events: AwardEvent[], movies: Movie[], people: 
   return movies.map((m) => (showingToday.has(m.id) && !m.review ? { ...m, review: computeMovieReview(m, people) } : m));
 }
 
-export function advanceAwardEvents(events: AwardEvent[], movies: Movie[], currentDate: string): AwardEvent[] {
+export function advanceAwardEvents(events: AwardEvent[], movies: Movie[], people: Person[], currentDate: string): AwardEvent[] {
+  const peopleById = new Map(people.map((p) => [p.id, p]));
   return events.map((event) => {
     let next = event;
 
     if (!next.nominationsAnnounced && currentDate >= next.nominationDate) {
-      next = { ...next, nominees: announceNominees(next, movies), nominationsAnnounced: true };
+      next = { ...next, nominees: announceNominees(next, movies, peopleById), nominationsAnnounced: true };
     }
 
     if (next.nominationsAnnounced && !next.winnersAnnounced && currentDate >= next.winnerDate) {

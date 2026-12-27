@@ -52,6 +52,7 @@ import { PersonProfilePage } from './components/PersonProfilePage';
 import { MoviePage } from './components/MoviePage';
 import { FranchisePage } from './components/FranchisePage';
 import { ReleaseScheduler } from './components/ReleaseScheduler';
+import { VersionBanner } from './components/VersionBanner';
 import { ensureUpcomingEvents } from './engine/awards';
 import { computeProductionBudget } from './engine/budget';
 import { depleteEnergy } from './engine/energy';
@@ -451,10 +452,14 @@ function App() {
     const studio = studios.find((s) => s.id === movie.studioId);
     if (!studio) return;
 
+    // Re-scheduling an already-Announced movie only charges/refunds the delta from what
+    // was already committed at the original scheduling - never the full spend again.
+    const additionalCost = marketingSpend - (movie.marketingSpend ?? 0);
+
     const nextMovies = movies.map((m) =>
       m.id === movieId ? { ...m, marketingStrategy, marketingSpend, releaseDate, status: 'Announced' as const } : m
     );
-    const nextStudios = studios.map((s) => (s.id === studio.id ? { ...s, cash: s.cash - marketingSpend } : s));
+    const nextStudios = studios.map((s) => (s.id === studio.id ? { ...s, cash: s.cash - additionalCost } : s));
 
     setMovies(nextMovies);
     setStudios(nextStudios);
@@ -595,7 +600,9 @@ function App() {
     if (!movie) return;
     handleUpdateCast(
       movieId,
-      [...movie.crew.filter((c) => !(c.personId === personId && c.role === role)), { personId, role, deal }],
+      // Drop whoever currently holds this role (not just this exact person) - a crew role
+      // is a single seat, never shared by two people at once.
+      [...movie.crew.filter((c) => c.role !== role), { personId, role, deal }],
       movie.characters
     );
   }
@@ -682,6 +689,25 @@ function App() {
     }
   }
 
+  function handleUnsubmitFromAward(eventId: string, movieId: string) {
+    const nextEvents = awardEvents.map((e) =>
+      e.id === eventId ? { ...e, submittedMovieIds: e.submittedMovieIds.filter((id) => id !== movieId) } : e
+    );
+    setAwardEvents(nextEvents);
+    saveAwardEvents(nextEvents);
+
+    // Unsubmitting a booked-but-not-yet-shown festival premiere releases the movie to book
+    // elsewhere - but only if it hasn't already been reviewed from that showing.
+    const movie = movies.find((m) => m.id === movieId);
+    if (movie?.premiereEventId === eventId && !movie.review) {
+      const nextMovies = movies.map((m) =>
+        m.id === movieId ? { ...m, premiereEventId: undefined, premiereEventName: undefined } : m
+      );
+      setMovies(nextMovies);
+      saveMovies(nextMovies);
+    }
+  }
+
   function renderCastingPage(movieId: string) {
     const movie = movies.find((m) => m.id === movieId);
     if (!movie) return <p className="placeholder-note">That movie isn't around anymore.</p>;
@@ -748,6 +774,7 @@ function App() {
       <div className="hub-page">
         <CastingDeal
           person={person}
+          people={people!}
           crew={movie.crew}
           characters={movie.characters}
           franchiseId={movieFranchiseId}
@@ -790,7 +817,11 @@ function App() {
   function renderMoviePage(movieId: string) {
     const movie = movies.find((m) => m.id === movieId);
     if (!movie) return <p className="placeholder-note">That movie isn't around anymore.</p>;
-    const isOwnInProduction = movie.studioId === playerStudio!.id && movie.status === 'InProduction';
+    const isOwnMovie = movie.studioId === playerStudio!.id;
+    const isOwnInProduction = isOwnMovie && movie.status === 'InProduction';
+    // Once scheduled, a movie leaves 'InProduction' for 'Announced' but its release date
+    // should still be changeable right up until it actually releases.
+    const canOpenScheduler = isOwnMovie && (movie.status === 'InProduction' || movie.status === 'Announced');
 
     return (
       <MoviePage
@@ -803,7 +834,7 @@ function App() {
         onSelectPerson={(personId) => pushPage({ screen: 'PersonProfile', personId })}
         onSelectFranchise={(franchiseId) => pushPage({ screen: 'FranchiseProfile', franchiseId })}
         onOpenCasting={isOwnInProduction ? () => pushPage({ screen: 'Casting', movieId: movie.id }) : undefined}
-        onOpenScheduler={isOwnInProduction ? () => pushPage({ screen: 'Scheduler', movieId: movie.id }) : undefined}
+        onOpenScheduler={canOpenScheduler ? () => pushPage({ screen: 'Scheduler', movieId: movie.id }) : undefined}
       />
     );
   }
@@ -835,23 +866,35 @@ function App() {
   }
 
   if (appPhase === 'mainMenu') {
-    return <MainMenuPage slots={saveSlots} onNewGame={() => setAppPhase('newGame')} onContinue={continueSlot} onDelete={deleteSlot} />;
+    return (
+      <>
+        <MainMenuPage slots={saveSlots} onNewGame={() => setAppPhase('newGame')} onContinue={continueSlot} onDelete={deleteSlot} />
+        <VersionBanner />
+      </>
+    );
   }
 
   if (appPhase === 'newGame') {
-    return <NewGamePage onBack={() => setAppPhase('mainMenu')} onBegin={startNewGame} />;
+    return (
+      <>
+        <NewGamePage onBack={() => setAppPhase('mainMenu')} onBegin={startNewGame} />
+        <VersionBanner />
+      </>
+    );
   }
 
   if (appPhase === 'loadingSlot') {
     return (
       <div className="main-menu">
         <p className="placeholder-note">Loading the industry…</p>
+        <VersionBanner />
       </div>
     );
   }
 
   return (
     <div>
+      <VersionBanner />
       <header className="app-header">
         <h1>Box Office Sim</h1>
         <nav className="tab-nav">
@@ -955,6 +998,7 @@ function App() {
                 currentDate={gameClock.currentDate}
                 playerStudioId={playerStudio.id}
                 onSubmit={handleSubmitToAward}
+                onUnsubmit={handleUnsubmitFromAward}
                 onSelectEvent={(eventId) => pushPage({ screen: 'AwardCeremony', eventId })}
               />
             )}
@@ -965,6 +1009,7 @@ function App() {
                 currentDate={gameClock.currentDate}
                 playerStudioId={playerStudio.id}
                 onSubmit={handleSubmitToAward}
+                onUnsubmit={handleUnsubmitFromAward}
                 onSelectEvent={(eventId) => pushPage({ screen: 'AwardCeremony', eventId })}
               />
             )}
@@ -989,6 +1034,7 @@ function App() {
             people={people}
             movies={movies}
             studios={studios}
+            playerStudioId={playerStudio.id}
             onSelectFranchise={(franchiseId) => pushPage({ screen: 'FranchiseProfile', franchiseId })}
             onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
           />

@@ -27,9 +27,31 @@ const STEP_DELAY_MS: Record<Step['kind'], number> = {
   winner: 2200
 };
 
+// Reveal order, least to most prestigious - Best Picture is always the closing category,
+// same as most real ceremonies build toward it last. This is presentation-only: it never
+// touches engine/awards.ts, which should stay purely about deciding nominees/winners.
+const CATEGORY_PRESTIGE_ORDER: AwardCategory[] = [
+  'BestScore',
+  'BestEditing',
+  'BestCinematography',
+  'BestScreenplay',
+  'BestSupportingActorNonBinary',
+  'BestSupportingActorMale',
+  'BestSupportingActorFemale',
+  'BestLeadActorNonBinary',
+  'BestLeadActorMale',
+  'BestLeadActorFemale',
+  'BestDirector',
+  'BestPicture'
+];
+
+function orderedCategories(categories: AwardCategory[]): AwardCategory[] {
+  return [...categories].sort((a, b) => CATEGORY_PRESTIGE_ORDER.indexOf(a) - CATEGORY_PRESTIGE_ORDER.indexOf(b));
+}
+
 function buildSteps(event: AwardEvent): Step[] {
   const steps: Step[] = [];
-  for (const category of event.categories) {
+  for (const category of orderedCategories(event.categories)) {
     const nominees = event.nominees[category];
     if (!nominees || nominees.length === 0) continue;
     steps.push({ kind: 'categoryStart', category });
@@ -105,7 +127,7 @@ export function AwardCeremonyPage({ event, movies, people, onBack }: AwardCeremo
         ← Back
       </button>
 
-      <div className="card ceremony-header">
+      <div className="card ceremony-header" style={event.color ? { borderLeft: `4px solid ${event.color}` } : undefined}>
         <h2>
           {event.name} <span className="award-type">({event.type})</span>
         </h2>

@@ -23,65 +23,81 @@ export interface AwardEventTemplate {
   submissionDay: number; // day of year
   nominationDay: number;
   winnerDay: number;
+  color?: string;
 }
 
+const LEAD_ACTING_CATEGORIES: AwardCategory[] = ['BestLeadActorMale', 'BestLeadActorFemale', 'BestLeadActorNonBinary'];
+const ALL_ACTING_CATEGORIES: AwardCategory[] = [
+  ...LEAD_ACTING_CATEGORIES,
+  'BestSupportingActorMale',
+  'BestSupportingActorFemale',
+  'BestSupportingActorNonBinary'
+];
+
+// Named after fictional places, not real festivals - same "no real brand association"
+// convention as everything else generated in this game (CPU studios, franchises, etc).
 export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   {
     id: 'lagoon',
-    name: 'Lagoon Film Festival',
+    name: 'Carrow Bay Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector'],
     submissionDay: 40,
     nominationDay: 55,
-    winnerDay: 62
+    winnerDay: 62,
+    color: '#2a9d8f'
   },
   {
     id: 'riviera',
-    name: 'Riviera Film Festival',
+    name: 'Meridian Coast Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
-    categories: ['BestPicture', 'BestDirector', 'BestLeadActor'],
+    categories: ['BestPicture', 'BestDirector', ...LEAD_ACTING_CATEGORIES],
     submissionDay: 100,
     nominationDay: 115,
-    winnerDay: 122
+    winnerDay: 122,
+    color: '#e76f51'
   },
   {
     id: 'timberline',
-    name: 'Timberline Film Festival',
+    name: 'Thorncliff Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', 'BestScreenplay'],
     submissionDay: 160,
     nominationDay: 175,
-    winnerDay: 182
+    winnerDay: 182,
+    color: '#588157'
   },
   {
     id: 'frostlight',
-    name: 'Frostlight Film Festival',
+    name: 'Saltmere Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', 'BestCinematography'],
     submissionDay: 220,
     nominationDay: 235,
-    winnerDay: 242
+    winnerDay: 242,
+    color: '#457b9d'
   },
   {
     id: 'harborview',
-    name: 'Harborview Film Festival',
+    name: 'Ashgrove Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', 'BestEditing'],
     submissionDay: 280,
     nominationDay: 295,
-    winnerDay: 302
+    winnerDay: 302,
+    color: '#e9c46a'
   },
   {
     id: 'indie-awards',
     name: 'The Indie Awards',
     type: 'AwardsShow',
     budgetRule: 'IndieOnly',
-    categories: ['BestPicture', 'BestDirector', 'BestScreenplay', 'BestLeadActor'],
+    categories: ['BestPicture', 'BestDirector', 'BestScreenplay', ...LEAD_ACTING_CATEGORIES],
     submissionDay: 70,
     nominationDay: 85,
     winnerDay: 92
@@ -91,7 +107,7 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     name: 'The Blockbuster Awards',
     type: 'AwardsShow',
     budgetRule: 'BlockbusterOnly',
-    categories: ['BestPicture', 'BestDirector', 'BestLeadActor', 'BestCinematography', 'BestScore'],
+    categories: ['BestPicture', 'BestDirector', ...LEAD_ACTING_CATEGORIES, 'BestCinematography', 'BestScore'],
     submissionDay: 190,
     nominationDay: 205,
     winnerDay: 212
@@ -104,8 +120,7 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     categories: [
       'BestPicture',
       'BestDirector',
-      'BestLeadActor',
-      'BestSupportingActor',
+      ...ALL_ACTING_CATEGORIES,
       'BestScreenplay',
       'BestCinematography',
       'BestEditing',

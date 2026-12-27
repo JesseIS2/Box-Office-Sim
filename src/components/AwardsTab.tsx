@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { AwardEvent, BudgetRule } from '../types/Awards';
 import { Movie } from '../types/Movie';
 import { isBudgetEligible, INDIE_BUDGET_CEILING, BLOCKBUSTER_BUDGET_FLOOR } from '../data/awardEvents';
@@ -14,6 +15,7 @@ interface AwardsTabProps {
   currentDate: string;
   playerStudioId: string;
   onSubmit: (eventId: string, movieId: string) => void;
+  onUnsubmit: (eventId: string, movieId: string) => void;
   onSelectEvent: (eventId: string) => void;
 }
 
@@ -21,10 +23,44 @@ function sortedEvents(events: AwardEvent[]): AwardEvent[] {
   return [...events].sort((a, b) => a.nominationDate.localeCompare(b.nominationDate));
 }
 
-export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmit, onSelectEvent }: AwardsTabProps) {
+function yearOf(event: AwardEvent): number {
+  return new Date(`${event.nominationDate}T00:00:00`).getFullYear();
+}
+
+export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmit, onUnsubmit, onSelectEvent }: AwardsTabProps) {
+  const movieById = new Map(movies.map((m) => [m.id, m]));
+
+  const years = useMemo(() => {
+    const distinct = Array.from(new Set(events.map(yearOf))).sort((a, b) => a - b);
+    return distinct;
+  }, [events]);
+  const currentYear = new Date(`${currentDate}T00:00:00`).getFullYear();
+  const [yearFilter, setYearFilter] = useState<number | 'All'>(currentYear);
+
+  const visibleEvents = sortedEvents(events).filter((event) => yearFilter === 'All' || yearOf(event) === yearFilter);
+
   return (
     <div className="awards-list">
-      {sortedEvents(events).map((event) => {
+      {years.length > 1 && (
+        <div className="people-toolbar">
+          <label>
+            Year:{' '}
+            <select
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value === 'All' ? 'All' : Number(e.target.value))}
+            >
+              <option value="All">All upcoming</option>
+              {years.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {visibleEvents.map((event) => {
         // Awards shows need no manual submission at all - eligible releases (the player's
         // included) go in automatically, same as CPU studios (see engine/awards.ts's
         // autoSubmitMovies). Only festivals involve a real choice: booking a pre-release
@@ -41,9 +77,15 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
                 return m.status === 'Announced' || (m.status === 'InProduction' && m.productionPhase === 'ReadyForRelease');
               });
         const canSubmit = currentDate <= event.submissionDeadline;
+        const canUnsubmit = event.type === 'Festival' && canSubmit && !event.nominationsAnnounced;
+        const submittedMovies = event.submittedMovieIds.map((id) => movieById.get(id)).filter((m): m is Movie => !!m);
 
         return (
-          <div key={event.id} className="award-card">
+          <div
+            key={event.id}
+            className="award-card"
+            style={event.color ? { borderLeft: `4px solid ${event.color}` } : undefined}
+          >
             <h3>
               <button type="button" className="person-name-link" onClick={() => onSelectEvent(event.id)}>
                 {event.name}
@@ -54,15 +96,49 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
             <div className="movie-meta">Submissions close: {event.submissionDeadline}</div>
             <div className="movie-meta">Nominations: {event.nominationDate}</div>
             <div className="movie-meta">Winners announced: {event.winnerDate}</div>
-            <div className="movie-meta">{event.submittedMovieIds.length} film(s) submitted</div>
+
+            {submittedMovies.length === 0 ? (
+              <div className="movie-meta">No films submitted yet.</div>
+            ) : (
+              <ul className="box-office-weeks">
+                {submittedMovies.map((movie) => (
+                  <li key={movie.id}>
+                    {movie.title}
+                    {movie.studioId === playerStudioId && canUnsubmit && (
+                      <button
+                        type="button"
+                        className="remove-btn"
+                        onClick={() => {
+                          if (window.confirm(`Unsubmit "${movie.title}" from ${event.name}?`)) {
+                            onUnsubmit(event.id, movie.id);
+                          }
+                        }}
+                      >
+                        Unsubmit
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {event.type === 'Festival' && canSubmit && !event.nominationsAnnounced && (
               <div className="award-submit">
                 <select
                   defaultValue=""
                   onChange={(e) => {
-                    if (e.target.value) onSubmit(event.id, e.target.value);
+                    const movieId = e.target.value;
                     e.target.value = '';
+                    if (!movieId) return;
+                    const movie = movieById.get(movieId);
+                    if (!movie) return;
+                    const isPremiere = movie.status !== 'Released';
+                    const confirmed = window.confirm(
+                      isPremiere
+                        ? `Submit "${movie.title}" to ${event.name}? This books it as that festival's premiere - only one festival can be booked per film, and its review will come from this showing.`
+                        : `Submit "${movie.title}" to ${event.name}?`
+                    );
+                    if (confirmed) onSubmit(event.id, movieId);
                   }}
                 >
                   <option value="" disabled>

@@ -206,7 +206,9 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
   }
 
   function addCrewMember(personId: string, role: CrewMember['role'], deal: Deal) {
-    setCrew((prev) => [...prev.filter((c) => !(c.personId === personId && c.role === role)), { personId, role, deal }]);
+    // Drop whoever currently holds this role (not just this exact person) - a crew role
+    // is a single seat, never shared by two people at once.
+    setCrew((prev) => [...prev.filter((c) => c.role !== role), { personId, role, deal }]);
   }
 
   function removeCrewMember(personId: string, role: CrewMember['role']) {
@@ -700,6 +702,7 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
               return (
                 <CastingDeal
                   person={person}
+                  people={people}
                   crew={crew}
                   characters={characters}
                   franchiseId={primaryFranchiseId}

@@ -108,6 +108,7 @@ export function CastingBrowser({
     return (
       <CastingDeal
         person={castingPerson}
+        people={people}
         crew={crew}
         characters={characters}
         franchiseId={franchiseId}

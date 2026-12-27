@@ -122,7 +122,7 @@ export function advanceOneWeek(state: GameState): GameState {
 
   const cpuStudioIds = new Set(state.studios.filter((s) => !s.isPlayer).map((s) => s.id));
   events = autoSubmitMovies(events, movies, cpuStudioIds, nextDate);
-  events = advanceAwardEvents(events, movies, nextDate);
+  events = advanceAwardEvents(events, movies, people, nextDate);
 
   return { movies, studios, franchises, series, people, gameClock: { currentDate: nextDate }, awardEvents: events };
 }

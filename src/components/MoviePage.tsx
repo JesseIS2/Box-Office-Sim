@@ -94,16 +94,16 @@ export function MoviePage({
           <div className="movie-meta movie-production-phase">{productionStatusLabel(movie)}</div>
           <div className="movie-meta">Budget: {formatMoney(movie.budget)}</div>
           <div className="movie-meta">Runtime: {movie.runtimeMinutes} min</div>
-          {(onOpenCasting || (onOpenScheduler && movie.productionPhase === 'ReadyForRelease')) && (
+          {(onOpenCasting || onOpenScheduler) && (
             <div className="movie-card-actions">
               {onOpenCasting && (
                 <button type="button" onClick={onOpenCasting}>
                   Cast &amp; Crew
                 </button>
               )}
-              {onOpenScheduler && movie.productionPhase === 'ReadyForRelease' && (
+              {onOpenScheduler && (
                 <button type="button" onClick={onOpenScheduler}>
-                  Schedule Release
+                  {movie.status === 'Announced' ? 'Change Release Plan' : 'Schedule Release'}
                 </button>
               )}
             </div>
