@@ -1,0 +1,1011 @@
+import { useEffect, useState } from 'react';
+import { Person } from './types/Person';
+import { Character, CrewMember, MarketingStrategy, Movie } from './types/Movie';
+import { Deal } from './types/Deal';
+import { Studio } from './types/Studio';
+import { Franchise } from './types/Franchise';
+import { Series } from './types/Series';
+import { Contract } from './types/Contract';
+import { GameClock } from './types/GameClock';
+import { AwardEvent } from './types/Awards';
+import { generateIndustry } from './generators/personGenerator';
+import { createPlayerStudio, createCpuStudios } from './generators/studioGenerator';
+import {
+  loadPeople,
+  savePeople,
+  loadMovies,
+  saveMovies,
+  loadStudios,
+  saveStudios,
+  loadFranchises,
+  saveFranchises,
+  loadSeries,
+  saveSeries,
+  loadContracts,
+  saveContracts,
+  loadGameClock,
+  saveGameClock,
+  loadAwardEvents,
+  saveAwardEvents,
+  loadSaveSlots,
+  addSaveSlot,
+  removeSaveSlot,
+  previewSaveSlot,
+  setActiveSlot,
+  SaveSlotMeta
+} from './storage/storage';
+import { MainMenuPage, SaveSlotPreview } from './components/MainMenuPage';
+import { NewGamePage } from './components/NewGamePage';
+import { PeopleTab } from './components/PeopleTab';
+import { Dashboard } from './components/Dashboard';
+import { HubTab, HubDestination } from './components/HubTab';
+import { BoxOfficeStatsTab } from './components/BoxOfficeStatsTab';
+import { ReviewStatsTab } from './components/ReviewStatsTab';
+import { WeeklyChartTab } from './components/WeeklyChartTab';
+import { MovieCreator } from './components/MovieCreator';
+import { AwardsTab } from './components/AwardsTab';
+import { AwardCeremonyPage } from './components/AwardCeremonyPage';
+import { FranchisesTab } from './components/FranchisesTab';
+import { CastingBrowser } from './components/CastingBrowser';
+import { CastingDeal } from './components/CastingDeal';
+import { PersonProfilePage } from './components/PersonProfilePage';
+import { MoviePage } from './components/MoviePage';
+import { FranchisePage } from './components/FranchisePage';
+import { ReleaseScheduler } from './components/ReleaseScheduler';
+import { ensureUpcomingEvents } from './engine/awards';
+import { computeProductionBudget } from './engine/budget';
+import { depleteEnergy } from './engine/energy';
+import { contractPrepaymentCost } from './engine/contracts';
+import { franchisesForMovie } from './engine/franchise';
+import { advanceOneWeek, GameState } from './engine/gameTick';
+import { today, addDays } from './utils/date';
+import { uid } from './utils/id';
+
+type RootTab = 'Dashboard' | 'Hub' | 'Create' | 'People' | 'Franchises';
+
+// The top-level navigation is a real push/pop page stack, not a single "current tab" -
+// per explicit user request, every multi-step process should open a new page rather than
+// toggling an inline panel. Root tabs reset the stack to a single entry; everything else
+// (Hub sub-pages, casting, a person's profile, a contract negotiation, release scheduling)
+// is pushed on top and popped back off, so "Back" always re-renders the page you came from
+// rather than just hiding/showing a boolean. See the UI reference notes memory file for
+// the fuller rationale - this is the first (casting + scheduling) slice of a larger,
+// still-ongoing generalization (franchise/series creation and the movie-creation wizard
+// still use the older inline-toggle style).
+type Page =
+  | { screen: 'Dashboard' }
+  | { screen: 'Hub' }
+  | { screen: 'HubSub'; dest: HubDestination }
+  | { screen: 'Create' }
+  | { screen: 'People' }
+  | { screen: 'Franchises' }
+  | { screen: 'Casting'; movieId: string }
+  | { screen: 'PersonProfile'; personId: string; movieId?: string }
+  | { screen: 'Contract'; movieId: string; personId: string }
+  | { screen: 'Scheduler'; movieId: string }
+  | { screen: 'MovieProfile'; movieId: string }
+  | { screen: 'FranchiseProfile'; franchiseId: string }
+  | { screen: 'AwardCeremony'; eventId: string };
+
+const TOP_NAV_TABS: RootTab[] = ['Dashboard', 'Hub', 'Create', 'People', 'Franchises'];
+const HUB_SUB_TABS: HubDestination[] = ['BoxOffice', 'Reviews', 'WeeklyChart', 'Awards', 'Festivals'];
+
+function tabLabel(tab: RootTab): string {
+  if (tab === 'Create') return 'Create Movie';
+  return tab;
+}
+
+type AppPhase = 'mainMenu' | 'newGame' | 'loadingSlot' | 'playing';
+
+function App() {
+  const [appPhase, setAppPhase] = useState<AppPhase>('mainMenu');
+  const [saveSlots, setSaveSlots] = useState<SaveSlotPreview[]>([]);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [studios, setStudios] = useState<Studio[]>([]);
+  const [franchises, setFranchises] = useState<Franchise[]>([]);
+  const [series, setSeries] = useState<Series[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
+  const [gameClock, setGameClock] = useState<GameClock | null>(null);
+  const [awardEvents, setAwardEvents] = useState<AwardEvent[]>([]);
+  const [stack, setStack] = useState<Page[]>([{ screen: 'Dashboard' }]);
+  const [jumpDate, setJumpDate] = useState('');
+
+  const current = stack[stack.length - 1];
+
+  // Root tabs replace the whole stack (switching top-level tabs abandons wherever you were
+  // nested); everything else pushes/pops on top of whatever's there.
+  function goToRoot(page: Page) {
+    setStack([page]);
+  }
+  function pushPage(page: Page) {
+    setStack((prev) => [...prev, page]);
+  }
+  function popPages(count = 1) {
+    setStack((prev) => (prev.length > count ? prev.slice(0, prev.length - count) : prev.slice(0, 1)));
+  }
+
+  function refreshMainMenu() {
+    loadSaveSlots()
+      .catch((err) => {
+        console.error('Failed to load save slots:', err);
+        return [] as SaveSlotMeta[];
+      })
+      .then(async (slots) => {
+        const withPreviews = await Promise.all(
+          slots.map(async (slot) => {
+            const preview = await previewSaveSlot(slot.id).catch(() => null);
+            return { ...slot, ...preview } as SaveSlotPreview;
+          })
+        );
+        setSaveSlots(withPreviews);
+      });
+  }
+
+  useEffect(() => {
+    refreshMainMenu();
+  }, []);
+
+  function returnToMainMenu() {
+    setActiveSlot(null);
+    setPeople(null);
+    setMovies([]);
+    setStudios([]);
+    setFranchises([]);
+    setSeries([]);
+    setContracts([]);
+    setGameClock(null);
+    setAwardEvents([]);
+    setStack([{ screen: 'Dashboard' }]);
+    refreshMainMenu();
+    setAppPhase('mainMenu');
+  }
+
+  async function startNewGame(studioName: string, startingBudget: number) {
+    setAppPhase('loadingSlot');
+    const slotId = uid('save');
+    setActiveSlot(slotId);
+
+    // A fresh game doesn't start from a dead stop - per explicit user request, CPU studios
+    // have already been producing/releasing movies for the past year by the time the
+    // player ever sees the industry. Simulated from a year before "today" so the game
+    // clock still lands on today once the pre-sim is done.
+    let state: GameState = {
+      movies: [],
+      studios: [createPlayerStudio(studioName, startingBudget), ...createCpuStudios()],
+      franchises: [],
+      series: [],
+      people: generateIndustry(),
+      gameClock: { currentDate: addDays(today(), -52 * 7) },
+      awardEvents: []
+    };
+    for (let week = 0; week < 52; week++) state = advanceOneWeek(state);
+
+    setPeople(state.people);
+    setMovies(state.movies);
+    setFranchises(state.franchises);
+    setSeries(state.series);
+    setContracts([]);
+    setStudios(state.studios);
+    setGameClock(state.gameClock);
+    setAwardEvents(state.awardEvents);
+
+    // Fire-and-forget, same as every other save in this file - a save failure must never
+    // block the phase transition below (the player's already looking at the new state).
+    savePeople(state.people);
+    saveMovies(state.movies);
+    saveFranchises(state.franchises);
+    saveSeries(state.series);
+    saveContracts([]);
+    saveStudios(state.studios);
+    saveGameClock(state.gameClock);
+    saveAwardEvents(state.awardEvents);
+    addSaveSlot({ id: slotId, studioName, startingBudget, createdAt: new Date().toISOString() }).catch((err) =>
+      console.error('Failed to register save slot:', err)
+    );
+
+    setAppPhase('playing');
+  }
+
+  async function continueSlot(slotId: string) {
+    setAppPhase('loadingSlot');
+    setActiveSlot(slotId);
+
+    // Every branch here must settle people/studios/gameClock - even a failed load - or the
+    // "Loading the industry…" screen below has no way to ever clear.
+    const [savedPeople, savedMovies, savedFranchises, savedContracts, savedStudios, savedClock, savedEvents] = await Promise.all([
+      loadPeople().catch((err) => {
+        console.error('Failed to load people, regenerating:', err);
+        return null;
+      }),
+      loadMovies().catch((err) => {
+        console.error('Failed to load movies, starting empty:', err);
+        return null;
+      }),
+      loadFranchises().catch((err) => {
+        console.error('Failed to load franchises, starting empty:', err);
+        return null;
+      }),
+      loadContracts().catch((err) => {
+        console.error('Failed to load contracts, starting empty:', err);
+        return null;
+      }),
+      loadStudios().catch((err) => {
+        console.error('Failed to load studios, regenerating:', err);
+        return null;
+      }),
+      loadGameClock().catch((err) => {
+        console.error('Failed to load game clock, resetting:', err);
+        return null;
+      }),
+      loadAwardEvents().catch((err) => {
+        console.error('Failed to load award events, resetting:', err);
+        return null;
+      })
+    ]);
+
+    if (savedPeople && savedPeople.length > 0) {
+      // Older saves predate the energy system - default everyone to fully rested with
+      // a mid-range recovery rate rather than losing the save.
+      setPeople(
+        savedPeople.map((p) => ({
+          ...p,
+          energy: p.energy ?? 100,
+          energyRecoveryRate: p.energyRecoveryRate ?? 12
+        }))
+      );
+    } else {
+      const generated = generateIndustry();
+      savePeople(generated);
+      setPeople(generated);
+    }
+
+    // Movies and franchises are migrated together: older saves had Movie.franchiseId and
+    // Franchise.movieIds directly, with no Series in between. A legacy franchise (no
+    // seriesIds) gets one synthetic Series created for it (carrying over its old
+    // movieIds, same name as the franchise); any movie that pointed at that franchise is
+    // repointed at the new series. This runs once - new saves already have seriesIds.
+    const legacyMovies = (savedMovies ?? []) as (Movie & { franchiseId?: string })[];
+    const legacyFranchises = (savedFranchises ?? []) as (Franchise & { movieIds?: string[] })[];
+    const needsMigration = legacyFranchises.some((f) => !f.seriesIds);
+
+    if (!needsMigration) {
+      setMovies(legacyMovies.map((m) => ({ ...m, seriesIds: m.seriesIds ?? [] })));
+      setFranchises(legacyFranchises);
+      loadSeries()
+        .catch((err) => {
+          console.error('Failed to load series, starting empty:', err);
+          return null;
+        })
+        .then((saved) => setSeries(saved ?? []));
+    } else {
+      const migratedSeries: Series[] = [];
+      const seriesIdByOldFranchiseId = new Map<string, string>();
+      const migratedFranchises: Franchise[] = legacyFranchises.map((f) => {
+        if (f.seriesIds) return f as Franchise;
+        const newSeries: Series = { id: uid('series'), name: f.name, franchiseId: f.id, movieIds: f.movieIds ?? [] };
+        migratedSeries.push(newSeries);
+        seriesIdByOldFranchiseId.set(f.id, newSeries.id);
+        return { id: f.id, name: f.name, studioId: f.studioId, popularity: f.popularity, seriesIds: [newSeries.id] };
+      });
+      const migratedMovies: Movie[] = legacyMovies.map((m) => {
+        if (m.seriesIds) return m as Movie;
+        const seriesId = m.franchiseId ? seriesIdByOldFranchiseId.get(m.franchiseId) : undefined;
+        const { franchiseId: _drop, ...rest } = m;
+        return { ...rest, seriesIds: seriesId ? [seriesId] : [] };
+      });
+
+      setMovies(migratedMovies);
+      setFranchises(migratedFranchises);
+      setSeries(migratedSeries);
+      saveMovies(migratedMovies);
+      saveFranchises(migratedFranchises);
+      saveSeries(migratedSeries);
+    }
+
+    setContracts(savedContracts ?? []);
+
+    if (savedStudios && savedStudios.length > 0) {
+      // Older saves may predate CPU studios - add them in rather than losing the save.
+      const list = savedStudios.some((s) => !s.isPlayer) ? savedStudios : [...savedStudios, ...createCpuStudios()];
+      if (list !== savedStudios) saveStudios(list);
+      setStudios(list);
+    } else {
+      const list = [createPlayerStudio(), ...createCpuStudios()];
+      saveStudios(list);
+      setStudios(list);
+    }
+
+    const clock = savedClock ?? { currentDate: today() };
+    if (!savedClock) saveGameClock(clock);
+    setGameClock(clock);
+
+    // Award events are seeded once the current date is known, so the very first
+    // instance of each festival/awards show lands on the right year.
+    const seeded = ensureUpcomingEvents(savedEvents ?? [], clock.currentDate);
+    setAwardEvents(seeded);
+    saveAwardEvents(seeded);
+
+    setAppPhase('playing');
+  }
+
+  function deleteSlot(slotId: string) {
+    removeSaveSlot(slotId)
+      .catch((err) => {
+        console.error('Failed to delete save slot:', err);
+        return null;
+      })
+      .then(() => refreshMainMenu());
+  }
+
+  const playerStudio = studios.find((s) => s.isPlayer);
+
+  function handleCreateMovie(
+    movie: Movie,
+    updatedStudio: Studio,
+    newFranchises: Franchise[],
+    newSeries: Series[],
+    newContracts: Contract[],
+    usedContractIds: string[]
+  ) {
+    const nextMovies = [...movies, movie];
+    const nextStudios = studios.map((s) => (s.id === updatedStudio.id ? updatedStudio : s));
+
+    if (people) {
+      const hiredIds = [
+        ...movie.crew.map((c) => c.personId),
+        ...movie.characters.filter((c) => c.actorId).map((c) => c.actorId!)
+      ];
+      const nextPeople = depleteEnergy(people, hiredIds);
+      setPeople(nextPeople);
+      savePeople(nextPeople);
+    }
+
+    // A new series's franchise is either one just created (already has seriesIds set) or
+    // an existing one (needs this series appended) - checking seriesIds already covers it.
+    const nextFranchises = [...franchises, ...newFranchises].map((f) => {
+      const toAdd = newSeries.filter((s) => s.franchiseId === f.id && !f.seriesIds.includes(s.id));
+      return toAdd.length > 0 ? { ...f, seriesIds: [...f.seriesIds, ...toAdd.map((s) => s.id)] } : f;
+    });
+    // Attach the movie to every series it's in (new or pre-existing) - more than one is a crossover.
+    const nextSeries = [...series, ...newSeries].map((s) =>
+      movie.seriesIds.includes(s.id) && !s.movieIds.includes(movie.id) ? { ...s, movieIds: [...s.movieIds, movie.id] } : s
+    );
+
+    const nextContracts = [...contracts, ...newContracts]
+      .map((c) => (usedContractIds.includes(c.id) ? { ...c, moviesRemaining: c.moviesRemaining - 1 } : c))
+      .filter((c) => c.moviesRemaining > 0);
+
+    setMovies(nextMovies);
+    setStudios(nextStudios);
+    setFranchises(nextFranchises);
+    setSeries(nextSeries);
+    setContracts(nextContracts);
+    saveMovies(nextMovies);
+    saveStudios(nextStudios);
+    saveFranchises(nextFranchises);
+    saveSeries(nextSeries);
+    saveContracts(nextContracts);
+    goToRoot({ screen: 'Dashboard' });
+  }
+
+  // Retroactively adds an in-production or released movie to a series it's not already in
+  // - the same crossover rule applies: this never removes it from any series it's already in.
+  function handleAddToSeries(movieId: string, seriesId: string) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie || movie.seriesIds.includes(seriesId)) return;
+
+    const nextMovies = movies.map((m) => (m.id === movieId ? { ...m, seriesIds: [...m.seriesIds, seriesId] } : m));
+    const nextSeries = series.map((s) =>
+      s.id === seriesId && !s.movieIds.includes(movieId) ? { ...s, movieIds: [...s.movieIds, movieId] } : s
+    );
+
+    setMovies(nextMovies);
+    setSeries(nextSeries);
+    saveMovies(nextMovies);
+    saveSeries(nextSeries);
+  }
+
+  function handleCreateSeriesForMovie(movieId: string, seriesName: string, franchiseChoice: string, newFranchiseName?: string) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie || !seriesName.trim()) return;
+
+    let franchiseId = franchiseChoice;
+    let nextFranchises = franchises;
+    if (franchiseChoice === 'NEW' && newFranchiseName?.trim()) {
+      const newFranchise: Franchise = {
+        id: uid('franchise'),
+        name: newFranchiseName.trim(),
+        studioId: movie.studioId,
+        popularity: 50,
+        seriesIds: []
+      };
+      nextFranchises = [...franchises, newFranchise];
+      franchiseId = newFranchise.id;
+    }
+    if (!franchiseId || franchiseId === 'NEW') return;
+
+    const newSeries: Series = { id: uid('series'), name: seriesName.trim(), franchiseId, movieIds: [movieId] };
+    nextFranchises = nextFranchises.map((f) => (f.id === franchiseId ? { ...f, seriesIds: [...f.seriesIds, newSeries.id] } : f));
+    const nextSeries = [...series, newSeries];
+    const nextMovies = movies.map((m) => (m.id === movieId ? { ...m, seriesIds: [...m.seriesIds, newSeries.id] } : m));
+
+    setMovies(nextMovies);
+    setFranchises(nextFranchises);
+    setSeries(nextSeries);
+    saveMovies(nextMovies);
+    saveFranchises(nextFranchises);
+    saveSeries(nextSeries);
+  }
+
+  function handleScheduleRelease(
+    movieId: string,
+    marketingStrategy: MarketingStrategy,
+    marketingSpend: number,
+    releaseDate: string
+  ) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie) return;
+    const studio = studios.find((s) => s.id === movie.studioId);
+    if (!studio) return;
+
+    const nextMovies = movies.map((m) =>
+      m.id === movieId ? { ...m, marketingStrategy, marketingSpend, releaseDate, status: 'Announced' as const } : m
+    );
+    const nextStudios = studios.map((s) => (s.id === studio.id ? { ...s, cash: s.cash - marketingSpend } : s));
+
+    setMovies(nextMovies);
+    setStudios(nextStudios);
+    saveMovies(nextMovies);
+    saveStudios(nextStudios);
+  }
+
+  function handleUpdateCast(movieId: string, crew: CrewMember[], characters: Character[]) {
+    if (!people) return;
+    const peopleById = new Map(people.map((p) => [p.id, p]));
+    const prevMovie = movies.find((m) => m.id === movieId);
+
+    // Only someone newly added spends energy - renegotiating an existing assignment's deal
+    // (same personId+role, or same character still played by the same actor) doesn't re-hire them.
+    const prevCrewKeys = new Set((prevMovie?.crew ?? []).map((c) => `${c.personId}:${c.role}`));
+    const prevCastIds = new Set((prevMovie?.characters ?? []).filter((c) => c.actorId).map((c) => c.actorId));
+    const newlyHiredIds = [
+      ...crew.filter((c) => !prevCrewKeys.has(`${c.personId}:${c.role}`)).map((c) => c.personId),
+      ...characters.filter((c) => c.actorId && !prevCastIds.has(c.actorId)).map((c) => c.actorId!)
+    ];
+    const nextPeople = depleteEnergy(people, newlyHiredIds);
+    setPeople(nextPeople);
+    savePeople(nextPeople);
+
+    const nextMovies = movies.map((m) => {
+      if (m.id !== movieId) return m;
+      // The budget keeps tracking who's actually hired - recasting after greenlight
+      // changes it too, not just the number set at creation.
+      const budget = computeProductionBudget(
+        { crew, characters, runtimeMinutes: m.runtimeMinutes, locations: m.locations, locales: m.locales },
+        peopleById
+      );
+      return { ...m, crew, characters, budget };
+    });
+
+    setMovies(nextMovies);
+    saveMovies(nextMovies);
+  }
+
+  // Casting an actor with totalMovies > 1 signs a new long-term contract alongside the
+  // normal hire: this movie pays the usual deal.salary (tracked in its own budget like any
+  // cast member), plus an immediate, separate cash prepayment covering every movie beyond
+  // this one - see engine/contracts.ts.
+  function handleSignContract(
+    movieId: string,
+    characterId: string,
+    personId: string,
+    deal: Deal,
+    totalMovies: number,
+    franchiseId: string
+  ) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie || !people) return;
+    const character = movie.characters.find((c) => c.id === characterId);
+    if (!character) return;
+    const studio = studios.find((s) => s.id === movie.studioId);
+    if (!studio) return;
+
+    const nextPeople = depleteEnergy(people, [personId]);
+    setPeople(nextPeople);
+    savePeople(nextPeople);
+
+    const peopleById = new Map(nextPeople.map((p) => [p.id, p]));
+    const nextMovies = movies.map((m) => {
+      if (m.id !== movieId) return m;
+      const nextCharacters = m.characters.map((c) => (c.id === characterId ? { ...c, actorId: personId, actorDeal: deal } : c));
+      const budget = computeProductionBudget(
+        { crew: m.crew, characters: nextCharacters, runtimeMinutes: m.runtimeMinutes, locations: m.locations, locales: m.locales },
+        peopleById
+      );
+      return { ...m, characters: nextCharacters, budget };
+    });
+
+    const prepayment = contractPrepaymentCost(totalMovies, deal.salary);
+    const nextStudios = studios.map((s) => (s.id === studio.id ? { ...s, cash: s.cash - prepayment } : s));
+
+    let nextContracts = contracts;
+    if (totalMovies > 1) {
+      const newContract: Contract = {
+        id: uid('contract'),
+        personId,
+        franchiseId,
+        characterName: character.name,
+        moviesRemaining: totalMovies - 1,
+        totalMovies,
+        deal
+      };
+      nextContracts = [...contracts, newContract];
+    }
+
+    setMovies(nextMovies);
+    setStudios(nextStudios);
+    setContracts(nextContracts);
+    saveMovies(nextMovies);
+    saveStudios(nextStudios);
+    saveContracts(nextContracts);
+  }
+
+  // Uses up one movie of an existing contract - free (no cash, no negotiation), but the
+  // actor still has to actually be available: this still spends their energy like any hire.
+  function handleFulfillContract(movieId: string, characterId: string, contractId: string) {
+    const contract = contracts.find((c) => c.id === contractId);
+    const movie = movies.find((m) => m.id === movieId);
+    if (!contract || !movie || !people) return;
+
+    const nextPeople = depleteEnergy(people, [contract.personId]);
+    setPeople(nextPeople);
+    savePeople(nextPeople);
+
+    const peopleById = new Map(nextPeople.map((p) => [p.id, p]));
+    const nextMovies = movies.map((m) => {
+      if (m.id !== movieId) return m;
+      const nextCharacters = m.characters.map((c) =>
+        c.id === characterId ? { ...c, actorId: contract.personId, actorDeal: contract.deal } : c
+      );
+      const budget = computeProductionBudget(
+        { crew: m.crew, characters: nextCharacters, runtimeMinutes: m.runtimeMinutes, locations: m.locations, locales: m.locales },
+        peopleById
+      );
+      return { ...m, characters: nextCharacters, budget };
+    });
+
+    const nextContracts = contracts
+      .map((c) => (c.id === contractId ? { ...c, moviesRemaining: c.moviesRemaining - 1 } : c))
+      .filter((c) => c.moviesRemaining > 0);
+
+    setMovies(nextMovies);
+    setContracts(nextContracts);
+    saveMovies(nextMovies);
+    saveContracts(nextContracts);
+  }
+
+  // These two mirror exactly what used to be inlined into Dashboard's onAddCrew/onAssignActor
+  // wiring - now shared, since the Contract page is a top-level page rather than something
+  // Dashboard renders directly.
+  function handleCastCrewFromContract(movieId: string, personId: string, role: CrewMember['role'], deal: Deal) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie) return;
+    handleUpdateCast(
+      movieId,
+      [...movie.crew.filter((c) => !(c.personId === personId && c.role === role)), { personId, role, deal }],
+      movie.characters
+    );
+  }
+
+  function handleCastActorFromContract(
+    movieId: string,
+    personId: string,
+    characterId: string,
+    deal: Deal,
+    totalMovies: number,
+    franchiseId?: string
+  ) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie) return;
+    if (totalMovies > 1 && franchiseId) {
+      handleSignContract(movieId, characterId, personId, deal, totalMovies, franchiseId);
+    } else {
+      handleUpdateCast(
+        movieId,
+        movie.crew,
+        movie.characters.map((c) => (c.id === characterId ? { ...c, actorId: personId, actorDeal: deal } : c))
+      );
+    }
+  }
+
+  function commitGameState(next: GameState) {
+    setMovies(next.movies);
+    setStudios(next.studios);
+    setFranchises(next.franchises);
+    setSeries(next.series);
+    setPeople(next.people);
+    setGameClock(next.gameClock);
+    setAwardEvents(next.awardEvents);
+    saveMovies(next.movies);
+    saveStudios(next.studios);
+    saveFranchises(next.franchises);
+    saveSeries(next.series);
+    savePeople(next.people);
+    saveGameClock(next.gameClock);
+    saveAwardEvents(next.awardEvents);
+  }
+
+  function handleAdvanceWeek() {
+    if (!gameClock || !people) return;
+    commitGameState(advanceOneWeek({ movies, studios, franchises, series, people, gameClock, awardEvents }));
+  }
+
+  function handleJumpToDate(targetDate: string) {
+    if (!gameClock || !people) return;
+    const weeks = Math.ceil(
+      (new Date(targetDate).getTime() - new Date(gameClock.currentDate).getTime()) / (7 * 24 * 60 * 60 * 1000)
+    );
+    if (weeks < 1) return;
+
+    let state: GameState = { movies, studios, franchises, series, people, gameClock, awardEvents };
+    for (let i = 0; i < weeks; i++) {
+      state = advanceOneWeek(state);
+    }
+    commitGameState(state);
+  }
+
+  function handleSubmitToAward(eventId: string, movieId: string) {
+    const event = awardEvents.find((e) => e.id === eventId);
+    const movie = movies.find((m) => m.id === movieId);
+    if (!event || !movie) return;
+
+    const nextEvents = awardEvents.map((e) =>
+      e.id === eventId && !e.submittedMovieIds.includes(movieId)
+        ? { ...e, submittedMovieIds: [...e.submittedMovieIds, movieId] }
+        : e
+    );
+    setAwardEvents(nextEvents);
+    saveAwardEvents(nextEvents);
+
+    // Submitting an unreleased film to a festival books it to premiere there - its review
+    // comes from that showing instead of from the eventual wide release.
+    const isPremiere = event.type === 'Festival' && movie.status !== 'Released';
+    if (isPremiere) {
+      const nextMovies = movies.map((m) =>
+        m.id === movieId ? { ...m, premiereEventId: event.id, premiereEventName: event.name } : m
+      );
+      setMovies(nextMovies);
+      saveMovies(nextMovies);
+    }
+  }
+
+  function renderCastingPage(movieId: string) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie) return <p className="placeholder-note">That movie isn't around anymore.</p>;
+    const franchiseById = new Map(franchises.map((f) => [f.id, f]));
+    const seriesById = new Map(series.map((s) => [s.id, s]));
+    const movieFranchiseId = franchisesForMovie(movie, seriesById, franchiseById)[0]?.id;
+
+    return (
+      <div className="hub-page">
+        <button type="button" className="hub-back" onClick={() => popPages(1)}>
+          ← Back
+        </button>
+        <h2>Cast &amp; Crew - {movie.title}</h2>
+        <CastingBrowser
+          people={people!}
+          crew={movie.crew}
+          characters={movie.characters}
+          franchiseId={movieFranchiseId}
+          contracts={contracts}
+          onRemoveCrew={(personId, role) =>
+            handleUpdateCast(movie.id, movie.crew.filter((c) => !(c.personId === personId && c.role === role)), movie.characters)
+          }
+          onUnassignActor={(characterId) =>
+            handleUpdateCast(
+              movie.id,
+              movie.crew,
+              movie.characters.map((c) => (c.id === characterId ? { ...c, actorId: undefined, actorDeal: undefined } : c))
+            )
+          }
+          onFulfillContract={(characterId, contractId) => handleFulfillContract(movie.id, characterId, contractId)}
+          onSelectPerson={(personId) => pushPage({ screen: 'PersonProfile', personId, movieId: movie.id })}
+        />
+      </div>
+    );
+  }
+
+  function renderPersonProfilePage(personId: string, movieId?: string) {
+    const person = people!.find((p) => p.id === personId);
+    if (!person) return <p className="placeholder-note">That person isn't around anymore.</p>;
+
+    return (
+      <PersonProfilePage
+        person={person}
+        movies={movies}
+        studios={studios}
+        contracts={contracts}
+        onBack={() => popPages(1)}
+        onNegotiate={movieId ? () => pushPage({ screen: 'Contract', movieId, personId }) : undefined}
+        onSelectMovie={(selectedMovieId) => pushPage({ screen: 'MovieProfile', movieId: selectedMovieId })}
+      />
+    );
+  }
+
+  function renderContractPage(movieId: string, personId: string) {
+    const movie = movies.find((m) => m.id === movieId);
+    const person = people!.find((p) => p.id === personId);
+    if (!movie || !person) return <p className="placeholder-note">That movie or person isn't around anymore.</p>;
+    const franchiseById = new Map(franchises.map((f) => [f.id, f]));
+    const seriesById = new Map(series.map((s) => [s.id, s]));
+    const movieFranchiseId = franchisesForMovie(movie, seriesById, franchiseById)[0]?.id;
+
+    return (
+      <div className="hub-page">
+        <CastingDeal
+          person={person}
+          crew={movie.crew}
+          characters={movie.characters}
+          franchiseId={movieFranchiseId}
+          contracts={contracts}
+          onConfirmCrew={(role, deal) => {
+            handleCastCrewFromContract(movie.id, person.id, role, deal);
+            popPages(2);
+          }}
+          onConfirmActor={(characterId, deal, totalMovies) => {
+            handleCastActorFromContract(movie.id, person.id, characterId, deal, totalMovies, movieFranchiseId);
+            popPages(2);
+          }}
+          onCancel={() => popPages(1)}
+        />
+      </div>
+    );
+  }
+
+  function renderSchedulerPage(movieId: string) {
+    const movie = movies.find((m) => m.id === movieId);
+    const studio = movie ? studios.find((s) => s.id === movie.studioId) : undefined;
+    if (!movie || !studio) return <p className="placeholder-note">That movie isn't around anymore.</p>;
+
+    return (
+      <div className="hub-page">
+        <ReleaseScheduler
+          movie={movie}
+          studio={studio}
+          currentDate={gameClock!.currentDate}
+          onSchedule={(id, strategy, spend, date) => {
+            handleScheduleRelease(id, strategy, spend, date);
+            popPages(1);
+          }}
+          onCancel={() => popPages(1)}
+        />
+      </div>
+    );
+  }
+
+  function renderMoviePage(movieId: string) {
+    const movie = movies.find((m) => m.id === movieId);
+    if (!movie) return <p className="placeholder-note">That movie isn't around anymore.</p>;
+    const isOwnInProduction = movie.studioId === playerStudio!.id && movie.status === 'InProduction';
+
+    return (
+      <MoviePage
+        movie={movie}
+        studios={studios}
+        series={series}
+        franchises={franchises}
+        people={people!}
+        onBack={() => popPages(1)}
+        onSelectPerson={(personId) => pushPage({ screen: 'PersonProfile', personId })}
+        onSelectFranchise={(franchiseId) => pushPage({ screen: 'FranchiseProfile', franchiseId })}
+        onOpenCasting={isOwnInProduction ? () => pushPage({ screen: 'Casting', movieId: movie.id }) : undefined}
+        onOpenScheduler={isOwnInProduction ? () => pushPage({ screen: 'Scheduler', movieId: movie.id }) : undefined}
+      />
+    );
+  }
+
+  function renderFranchisePage(franchiseId: string) {
+    const franchise = franchises.find((f) => f.id === franchiseId);
+    if (!franchise) return <p className="placeholder-note">That franchise isn't around anymore.</p>;
+
+    return (
+      <FranchisePage
+        franchise={franchise}
+        series={series}
+        movies={movies}
+        studios={studios}
+        contracts={contracts}
+        people={people!}
+        onBack={() => popPages(1)}
+        onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
+        onSelectPerson={(personId) => pushPage({ screen: 'PersonProfile', personId })}
+      />
+    );
+  }
+
+  function renderAwardCeremonyPage(eventId: string) {
+    const event = awardEvents.find((e) => e.id === eventId);
+    if (!event) return <p className="placeholder-note">That event isn't around anymore.</p>;
+
+    return <AwardCeremonyPage event={event} movies={movies} people={people!} onBack={() => popPages(1)} />;
+  }
+
+  if (appPhase === 'mainMenu') {
+    return <MainMenuPage slots={saveSlots} onNewGame={() => setAppPhase('newGame')} onContinue={continueSlot} onDelete={deleteSlot} />;
+  }
+
+  if (appPhase === 'newGame') {
+    return <NewGamePage onBack={() => setAppPhase('mainMenu')} onBegin={startNewGame} />;
+  }
+
+  if (appPhase === 'loadingSlot') {
+    return (
+      <div className="main-menu">
+        <p className="placeholder-note">Loading the industry…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <header className="app-header">
+        <h1>Box Office Sim</h1>
+        <nav className="tab-nav">
+          {TOP_NAV_TABS.map((t) => (
+            <button
+              key={t}
+              className={
+                current.screen === t || (t === 'Hub' && current.screen === 'HubSub') ? 'tab-active' : ''
+              }
+              onClick={() => goToRoot(t === 'Hub' ? { screen: 'Hub' } : ({ screen: t } as Page))}
+            >
+              {tabLabel(t)}
+            </button>
+          ))}
+          <button type="button" className="main-menu-return-button" onClick={returnToMainMenu}>
+            Main Menu
+          </button>
+        </nav>
+        {gameClock && (
+          <div className="game-clock">
+            <span>Week of {gameClock.currentDate}</span>
+            <button type="button" onClick={handleAdvanceWeek}>
+              Advance Week
+            </button>
+            <input
+              type="date"
+              min={gameClock.currentDate}
+              value={jumpDate}
+              onChange={(e) => setJumpDate(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (jumpDate) handleJumpToDate(jumpDate);
+                setJumpDate('');
+              }}
+            >
+              Jump Ahead
+            </button>
+          </div>
+        )}
+      </header>
+      <main className="app-main">
+        {!people || !playerStudio || !gameClock ? (
+          <p className="placeholder-note">Loading the industry…</p>
+        ) : current.screen === 'People' ? (
+          <PeopleTab people={people} onSelectPerson={(personId) => pushPage({ screen: 'PersonProfile', personId })} />
+        ) : current.screen === 'Dashboard' ? (
+          <Dashboard
+            movies={movies}
+            studios={studios}
+            franchises={franchises}
+            series={series}
+            people={people}
+            awardEvents={awardEvents}
+            currentDate={gameClock.currentDate}
+            playerStudioId={playerStudio.id}
+            onAddToSeries={handleAddToSeries}
+            onCreateSeries={handleCreateSeriesForMovie}
+            onOpenCasting={(movieId) => pushPage({ screen: 'Casting', movieId })}
+            onOpenScheduler={(movieId) => pushPage({ screen: 'Scheduler', movieId })}
+            onNavigate={(dest) => pushPage({ screen: 'HubSub', dest })}
+            onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
+            onSelectFranchise={(franchiseId) => pushPage({ screen: 'FranchiseProfile', franchiseId })}
+          />
+        ) : current.screen === 'Hub' ? (
+          <HubTab onNavigate={(dest) => pushPage({ screen: 'HubSub', dest })} />
+        ) : current.screen === 'HubSub' ? (
+          <div className="hub-page">
+            <button type="button" className="hub-back" onClick={() => popPages(1)}>
+              ← Back to Hub
+            </button>
+            {current.dest === 'BoxOffice' && (
+              <BoxOfficeStatsTab
+                movies={movies}
+                studios={studios}
+                playerStudioId={playerStudio.id}
+                onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
+              />
+            )}
+            {current.dest === 'Reviews' && (
+              <ReviewStatsTab
+                movies={movies}
+                studios={studios}
+                playerStudioId={playerStudio.id}
+                onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
+              />
+            )}
+            {current.dest === 'WeeklyChart' && (
+              <WeeklyChartTab
+                movies={movies}
+                studios={studios}
+                playerStudioId={playerStudio.id}
+                onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
+              />
+            )}
+            {current.dest === 'Awards' && (
+              <AwardsTab
+                events={awardEvents.filter((e) => e.type === 'AwardsShow')}
+                movies={movies}
+                currentDate={gameClock.currentDate}
+                playerStudioId={playerStudio.id}
+                onSubmit={handleSubmitToAward}
+                onSelectEvent={(eventId) => pushPage({ screen: 'AwardCeremony', eventId })}
+              />
+            )}
+            {current.dest === 'Festivals' && (
+              <AwardsTab
+                events={awardEvents.filter((e) => e.type === 'Festival')}
+                movies={movies}
+                currentDate={gameClock.currentDate}
+                playerStudioId={playerStudio.id}
+                onSubmit={handleSubmitToAward}
+                onSelectEvent={(eventId) => pushPage({ screen: 'AwardCeremony', eventId })}
+              />
+            )}
+          </div>
+        ) : current.screen === 'Create' ? (
+          <MovieCreator
+            people={people}
+            movies={movies}
+            studios={studios}
+            studio={playerStudio}
+            franchises={franchises.filter((f) => f.studioId === playerStudio.id)}
+            series={series.filter((s) => franchises.find((f) => f.id === s.franchiseId)?.studioId === playerStudio.id)}
+            contracts={contracts}
+            onCreate={handleCreateMovie}
+          />
+        ) : current.screen === 'Franchises' ? (
+          <FranchisesTab
+            franchises={franchises}
+            series={series}
+            contracts={contracts}
+            people={people}
+            movies={movies}
+            studios={studios}
+            onSelectFranchise={(franchiseId) => pushPage({ screen: 'FranchiseProfile', franchiseId })}
+            onSelectMovie={(movieId) => pushPage({ screen: 'MovieProfile', movieId })}
+          />
+        ) : current.screen === 'Casting' ? (
+          renderCastingPage(current.movieId)
+        ) : current.screen === 'PersonProfile' ? (
+          renderPersonProfilePage(current.personId, current.movieId)
+        ) : current.screen === 'Contract' ? (
+          renderContractPage(current.movieId, current.personId)
+        ) : current.screen === 'Scheduler' ? (
+          renderSchedulerPage(current.movieId)
+        ) : current.screen === 'MovieProfile' ? (
+          renderMoviePage(current.movieId)
+        ) : current.screen === 'FranchiseProfile' ? (
+          renderFranchisePage(current.franchiseId)
+        ) : (
+          renderAwardCeremonyPage(current.eventId)
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
