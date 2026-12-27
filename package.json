@@ -9,9 +9,11 @@
     "build": "tsc -p tsconfig.json && vite build && tsc -p electron/tsconfig.json",
     "electron:dev": "concurrently -k \"vite\" \"npm:electron:wait\"",
     "electron:wait": "wait-on tcp:5173 && tsc -p electron/tsconfig.json && cross-env NODE_ENV=development electron dist-electron/main.js",
-    "package": "npm run build && electron-builder"
+    "package": "npm run build && electron-builder",
+    "release": "npm run build && electron-builder --publish always"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -36,6 +38,18 @@
     ],
     "directories": {
       "output": "release"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "JesseIS2",
+      "repo": "Box-Office-Sim"
     }
   }
 }

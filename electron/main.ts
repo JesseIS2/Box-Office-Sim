@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import * as path from 'path';
 import * as fs from 'fs';
 
@@ -56,6 +57,16 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
+
+  // Packaged builds only - there's no update feed (or app-update.yml) to check against
+  // when running from source. Silently downloads in the background and prompts to
+  // restart once the update is ready; errors just get logged, never surfaced to the
+  // player mid-game.
+  if (!isDev) {
+    autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+      console.error('Auto-update check failed:', err);
+    });
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
