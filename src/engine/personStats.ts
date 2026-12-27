@@ -1,6 +1,7 @@
 import { Movie } from '../types/Movie';
 import { Contract } from '../types/Contract';
 import { Person } from '../types/Person';
+import { AwardCategory, AwardEvent } from '../types/Awards';
 
 export interface FilmographyEntry {
   movie: Movie;
@@ -41,4 +42,39 @@ export function computePersonStats(person: Person, movies: Movie[], contracts: C
   const activeContracts = contracts.filter((c) => c.personId === person.id).length;
 
   return { filmography, earnings, totalGross: gross, activeContracts };
+}
+
+export interface PersonAwardEntry {
+  eventId: string;
+  eventName: string;
+  category: AwardCategory;
+  movieId: string;
+  won: boolean;
+}
+
+export interface PersonAwardStats {
+  wins: number;
+  nominations: number;
+  entries: PersonAwardEntry[];
+}
+
+// Movie-level categories (Best Picture) never carry a personId, so they never show up here
+// even for a person who produced/directed the nominated film - this is purely "awards this
+// person themself was nominated/won for", same data the ceremony page already tracks.
+export function computePersonAwardStats(person: Person, awardEvents: AwardEvent[]): PersonAwardStats {
+  const entries: PersonAwardEntry[] = [];
+
+  for (const event of awardEvents) {
+    if (!event.nominationsAnnounced) continue;
+    for (const category of event.categories) {
+      const nominee = event.nominees[category]?.find((n) => n.personId === person.id);
+      if (!nominee) continue;
+      const winner = event.winners[category];
+      const won = winner?.personId === person.id && winner.movieId === nominee.movieId;
+      entries.push({ eventId: event.id, eventName: event.name, category, movieId: nominee.movieId, won });
+    }
+  }
+
+  entries.sort((a, b) => (a.won === b.won ? 0 : a.won ? -1 : 1));
+  return { wins: entries.filter((e) => e.won).length, nominations: entries.length, entries };
 }

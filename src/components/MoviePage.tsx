@@ -161,7 +161,8 @@ export function MoviePage({
             <ul className="box-office-weeks">
               {movie.characters.map((c) => (
                 <li key={c.id}>
-                  {c.name} ({c.billing}){c.actorId ? <> - {personLink(c.actorId)}</> : ' - uncast'}
+                  {c.name} ({c.billing}
+                  {c.gender ? `, ${c.gender}` : ''}){c.actorId ? <> - {personLink(c.actorId)}</> : ' - uncast'}
                 </li>
               ))}
             </ul>

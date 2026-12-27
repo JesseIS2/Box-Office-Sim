@@ -1,4 +1,4 @@
-import { Person, PRIMARY_SKILL_OF_ROLE, Role, ROLES, Skill, SKILLS } from '../types/Person';
+import { Gender, Person, PRIMARY_SKILL_OF_ROLE, Role, ROLES, Skill, SKILLS } from '../types/Person';
 import { Genre, GENRES } from '../types/Genre';
 import { randomName } from './names';
 import { uid } from '../utils/id';
@@ -88,6 +88,26 @@ function generateSalary(primarySkillAvg: number, fame: number): number {
   return Math.round(raw / 1000) * 1000;
 }
 
+// Independent of name - the name list isn't split by gender, so there's nothing to key off.
+function genderFromRoll(roll: number): Gender {
+  if (roll < 0.48) return 'Male';
+  if (roll < 0.96) return 'Female';
+  return 'Non-Binary';
+}
+
+function generateGender(): Gender {
+  return genderFromRoll(Math.random());
+}
+
+// For migrating a save made before this field existed - a fresh Math.random() pick would
+// reassign (and visibly flicker) a person's gender on every load until something else
+// happened to re-save them, so this derives a value that's stable across loads instead.
+export function deterministicGender(id: string): Gender {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  return genderFromRoll((Math.abs(hash) % 1000) / 1000);
+}
+
 export function generatePerson(): Person {
   const roles = pickRoles();
   const skills = generateSkills(roles);
@@ -99,6 +119,7 @@ export function generatePerson(): Person {
   return {
     id: uid('person'),
     name: fullName,
+    gender: generateGender(),
     roles,
     skills,
     scoutingNoise: generateScoutingNoise(fame),

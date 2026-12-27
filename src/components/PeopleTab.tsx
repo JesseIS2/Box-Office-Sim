@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Person, PRIMARY_SKILL_OF_ROLE, Role, ROLES } from '../types/Person';
+import { Gender, GENDERS, Person, PRIMARY_SKILL_OF_ROLE, Role, ROLES } from '../types/Person';
 import { skillTier, starString } from '../generators/scouting';
 import { hasEnergyForRole } from '../engine/energy';
 import { initials } from '../utils/format';
@@ -29,12 +29,15 @@ function bestSkillHint(person: Person) {
 
 export function PeopleTab({ people, onSelectPerson }: PeopleTabProps) {
   const [roleFilter, setRoleFilter] = useState<Role | 'All'>('All');
+  const [genderFilter, setGenderFilter] = useState<Gender | 'All'>('All');
   const [page, setPage] = useState(0);
 
   const filtered = useMemo(() => {
-    const list = roleFilter === 'All' ? people : people.filter((p) => p.roles.includes(roleFilter));
+    const list = people
+      .filter((p) => roleFilter === 'All' || p.roles.includes(roleFilter))
+      .filter((p) => genderFilter === 'All' || p.gender === genderFilter);
     return [...list].sort((a, b) => b.fame - a.fame);
-  }, [people, roleFilter]);
+  }, [people, roleFilter, genderFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // Clamp rather than reset via effect - filtering down to fewer pages than the one you're
@@ -58,6 +61,23 @@ export function PeopleTab({ people, onSelectPerson }: PeopleTabProps) {
             {ROLES.map((role) => (
               <option key={role} value={role}>
                 {role}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Gender:{' '}
+          <select
+            value={genderFilter}
+            onChange={(e) => {
+              setGenderFilter(e.target.value as Gender | 'All');
+              setPage(0);
+            }}
+          >
+            <option value="All">All</option>
+            {GENDERS.map((gender) => (
+              <option key={gender} value={gender}>
+                {gender}
               </option>
             ))}
           </select>
@@ -87,7 +107,9 @@ export function PeopleTab({ people, onSelectPerson }: PeopleTabProps) {
                   <button type="button" className="person-name-link" onClick={() => onSelectPerson(person.id)}>
                     {person.name}
                   </button>
-                  <div className="movie-meta">{person.roles.join(', ')}</div>
+                  <div className="movie-meta">
+                    {person.gender} · {person.roles.join(', ')}
+                  </div>
                 </div>
               </div>
               <div className="movie-meta">Fame: {person.fame}/100</div>

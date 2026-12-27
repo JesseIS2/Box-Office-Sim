@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Genre, GENRES } from '../types/Genre';
 import { Billing, Character, CrewMember, Movie } from '../types/Movie';
+import { AwardEvent } from '../types/Awards';
 import { Deal } from '../types/Deal';
-import { Person } from '../types/Person';
+import { Gender, GENDERS, Person } from '../types/Person';
 import { Studio } from '../types/Studio';
 import { Franchise } from '../types/Franchise';
 import { Series } from '../types/Series';
@@ -39,6 +40,7 @@ interface MovieCreatorProps {
   franchises: Franchise[]; // this studio's own franchises only
   series: Series[]; // this studio's own series only
   contracts: Contract[]; // all contracts (for fulfill lookups and to block double-signing)
+  awardEvents: AwardEvent[]; // for the casting step's person-profile sub-page
   onCreate: (
     movie: Movie,
     updatedStudio: Studio,
@@ -49,7 +51,7 @@ interface MovieCreatorProps {
   ) => void;
 }
 
-export function MovieCreator({ people, movies, studios, studio, franchises, series, contracts, onCreate }: MovieCreatorProps) {
+export function MovieCreator({ people, movies, studios, studio, franchises, series, contracts, awardEvents, onCreate }: MovieCreatorProps) {
   const [step, setStep] = useState<Step>('Pitch');
   const [castingStack, setCastingStack] = useState<CastingPage[]>([{ screen: 'Browser' }]);
   const castingPage = castingStack[castingStack.length - 1];
@@ -81,6 +83,11 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
   const [characters, setCharacters] = useState<Character[]>([]);
   const [newCharacterName, setNewCharacterName] = useState('');
   const [newCharacterBilling, setNewCharacterBilling] = useState<Billing>('Supporting');
+  const [newCharacterGender, setNewCharacterGender] = useState<Gender | ''>('');
+  const [editingCharacterId, setEditingCharacterId] = useState<string | null>(null);
+  const [editCharacterName, setEditCharacterName] = useState('');
+  const [editCharacterBilling, setEditCharacterBilling] = useState<Billing>('Supporting');
+  const [editCharacterGender, setEditCharacterGender] = useState<Gender | ''>('');
   const [locationIds, setLocationIds] = useState<string[]>([]);
   const [crew, setCrew] = useState<CrewMember[]>([]);
   const [runtimeMinutes, setRuntimeMinutes] = useState(110);
@@ -125,13 +132,43 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
 
   function addCharacter() {
     if (!newCharacterName.trim()) return;
-    setCharacters((prev) => [...prev, { id: uid('character'), name: newCharacterName.trim(), billing: newCharacterBilling }]);
+    setCharacters((prev) => [
+      ...prev,
+      {
+        id: uid('character'),
+        name: newCharacterName.trim(),
+        billing: newCharacterBilling,
+        gender: newCharacterGender || undefined
+      }
+    ]);
     setNewCharacterName('');
     setNewCharacterBilling('Supporting');
+    setNewCharacterGender('');
   }
 
   function removeCharacter(characterId: string) {
     setCharacters((prev) => prev.filter((c) => c.id !== characterId));
+    if (editingCharacterId === characterId) setEditingCharacterId(null);
+  }
+
+  function startEditingCharacter(character: Character) {
+    setEditingCharacterId(character.id);
+    setEditCharacterName(character.name);
+    setEditCharacterBilling(character.billing);
+    setEditCharacterGender(character.gender ?? '');
+  }
+
+  function saveEditingCharacter() {
+    if (!editingCharacterId || !editCharacterName.trim()) return;
+    const characterId = editingCharacterId;
+    setCharacters((prev) =>
+      prev.map((c) =>
+        c.id === characterId
+          ? { ...c, name: editCharacterName.trim(), billing: editCharacterBilling, gender: editCharacterGender || undefined }
+          : c
+      )
+    );
+    setEditingCharacterId(null);
   }
 
   function toggleSeries(seriesId: string) {
@@ -429,21 +466,66 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
             <h3>Characters</h3>
             {characters.length > 0 && (
               <ul className="editor-row-list">
-                {characters.map((c) => (
-                  <li key={c.id} className="editor-row">
-                    <span>
-                      {c.name} <span className="character-billing">({c.billing})</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="btn-remove-icon"
-                      onClick={() => removeCharacter(c.id)}
-                      aria-label={`Remove ${c.name}`}
-                    >
-                      🗑
-                    </button>
-                  </li>
-                ))}
+                {characters.map((c) =>
+                  editingCharacterId === c.id ? (
+                    <li key={c.id} className="editor-row character-form">
+                      <input
+                        type="text"
+                        placeholder="Character name"
+                        value={editCharacterName}
+                        onChange={(e) => setEditCharacterName(e.target.value)}
+                        autoFocus
+                      />
+                      <select value={editCharacterBilling} onChange={(e) => setEditCharacterBilling(e.target.value as Billing)}>
+                        <option value="Lead">Lead</option>
+                        <option value="Supporting">Supporting</option>
+                      </select>
+                      <select value={editCharacterGender} onChange={(e) => setEditCharacterGender(e.target.value as Gender | '')}>
+                        <option value="">Gender (unspecified)</option>
+                        {GENDERS.map((gender) => (
+                          <option key={gender} value={gender}>
+                            {gender}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" className="btn-add" onClick={saveEditingCharacter}>
+                        Save
+                      </button>
+                      <button type="button" onClick={() => setEditingCharacterId(null)}>
+                        Cancel
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={c.id} className="editor-row">
+                      <span>
+                        {c.name}{' '}
+                        <span className="character-billing">
+                          ({c.billing}
+                          {c.gender ? `, ${c.gender}` : ''})
+                        </span>
+                        {c.actorId && <span className="character-billing"> - cast</span>}
+                      </span>
+                      <span>
+                        <button
+                          type="button"
+                          className="btn-remove-icon"
+                          onClick={() => startEditingCharacter(c)}
+                          aria-label={`Edit ${c.name}`}
+                        >
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-remove-icon"
+                          onClick={() => removeCharacter(c.id)}
+                          aria-label={`Remove ${c.name}`}
+                        >
+                          🗑
+                        </button>
+                      </span>
+                    </li>
+                  )
+                )}
               </ul>
             )}
             <div className="character-form">
@@ -456,6 +538,14 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
               <select value={newCharacterBilling} onChange={(e) => setNewCharacterBilling(e.target.value as Billing)}>
                 <option value="Lead">Lead</option>
                 <option value="Supporting">Supporting</option>
+              </select>
+              <select value={newCharacterGender} onChange={(e) => setNewCharacterGender(e.target.value as Gender | '')}>
+                <option value="">Gender (unspecified)</option>
+                {GENDERS.map((gender) => (
+                  <option key={gender} value={gender}>
+                    {gender}
+                  </option>
+                ))}
               </select>
               <button type="button" className="btn-add" onClick={addCharacter}>
                 Add +
@@ -597,6 +687,7 @@ export function MovieCreator({ people, movies, studios, studio, franchises, seri
                   movies={movies}
                   studios={studios}
                   contracts={contracts}
+                  awardEvents={awardEvents}
                   onBack={() => popCastingPages(1)}
                   onNegotiate={() => pushCastingPage({ screen: 'Contract', personId: person.id })}
                 />

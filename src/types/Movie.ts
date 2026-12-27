@@ -1,5 +1,5 @@
 import { Genre } from './Genre';
-import { Role } from './Person';
+import { Gender, Role } from './Person';
 import { MovieReview } from './Review';
 import { Deal } from './Deal';
 
@@ -29,6 +29,11 @@ export interface Character {
   id: string;
   name: string;
   billing: Billing;
+  // Optional, not enforced against the actor cast in the role - purely informational for
+  // the player's own casting choices and flavor, same spirit as genreAffinity being a
+  // nudge rather than a hard rule. Absent on characters from saves made before this field
+  // existed.
+  gender?: Gender;
   actorId?: string;
   actorDeal?: Deal;
 }

@@ -1,7 +1,7 @@
 import { AwardCategory, BudgetRule, EventType } from '../types/Awards';
 
 // A film's production budget (see engine/budget.ts) must fall below this to be eligible
-// for the Indie Awards, or at/above this for the Blockbuster Awards. The Golden Reels
+// for the Indie Awards, or at/above this for the Blockbuster Awards. The Oscars
 // don't care about budget at all.
 export const INDIE_BUDGET_CEILING = 20_000_000;
 export const BLOCKBUSTER_BUDGET_FLOOR = 100_000_000;
@@ -98,7 +98,7 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   },
   {
     id: 'golden-reels',
-    name: 'The Golden Reels',
+    name: 'The Oscars',
     type: 'AwardsShow',
     budgetRule: 'Any',
     categories: [

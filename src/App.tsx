@@ -8,7 +8,7 @@ import { Series } from './types/Series';
 import { Contract } from './types/Contract';
 import { GameClock } from './types/GameClock';
 import { AwardEvent } from './types/Awards';
-import { generateIndustry } from './generators/personGenerator';
+import { generateIndustry, deterministicGender } from './generators/personGenerator';
 import { createPlayerStudio, createCpuStudios } from './generators/studioGenerator';
 import {
   loadPeople,
@@ -245,13 +245,15 @@ function App() {
     ]);
 
     if (savedPeople && savedPeople.length > 0) {
-      // Older saves predate the energy system - default everyone to fully rested with
-      // a mid-range recovery rate rather than losing the save.
+      // Older saves predate the energy system and/or gender field - default everyone to
+      // fully rested with a mid-range recovery rate, and a deterministic (not re-randomized
+      // every load) gender, rather than losing the save.
       setPeople(
         savedPeople.map((p) => ({
           ...p,
           energy: p.energy ?? 100,
-          energyRecoveryRate: p.energyRecoveryRate ?? 12
+          energyRecoveryRate: p.energyRecoveryRate ?? 12,
+          gender: p.gender ?? deterministicGender(p.id)
         }))
       );
     } else {
@@ -726,6 +728,7 @@ function App() {
         movies={movies}
         studios={studios}
         contracts={contracts}
+        awardEvents={awardEvents}
         onBack={() => popPages(1)}
         onNegotiate={movieId ? () => pushPage({ screen: 'Contract', movieId, personId }) : undefined}
         onSelectMovie={(selectedMovieId) => pushPage({ screen: 'MovieProfile', movieId: selectedMovieId })}
@@ -975,6 +978,7 @@ function App() {
             franchises={franchises.filter((f) => f.studioId === playerStudio.id)}
             series={series.filter((s) => franchises.find((f) => f.id === s.franchiseId)?.studioId === playerStudio.id)}
             contracts={contracts}
+            awardEvents={awardEvents}
             onCreate={handleCreateMovie}
           />
         ) : current.screen === 'Franchises' ? (

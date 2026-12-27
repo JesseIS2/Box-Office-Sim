@@ -2,9 +2,10 @@ import { Person, SKILLS } from '../types/Person';
 import { Movie } from '../types/Movie';
 import { Studio } from '../types/Studio';
 import { Contract } from '../types/Contract';
+import { AwardEvent, AWARD_CATEGORY_LABELS } from '../types/Awards';
 import { skillTier, starString } from '../generators/scouting';
 import { hasEnergyForRole } from '../engine/energy';
-import { computePersonStats } from '../engine/personStats';
+import { computePersonStats, computePersonAwardStats } from '../engine/personStats';
 import { Gauge } from './Gauge';
 import { formatMoney, initials } from '../utils/format';
 
@@ -13,6 +14,7 @@ interface PersonProfilePageProps {
   movies: Movie[];
   studios: Studio[];
   contracts: Contract[];
+  awardEvents: AwardEvent[];
   onBack: () => void;
   // Present only when this profile was opened from a specific movie's casting flow -
   // that's the only context in which "negotiate a deal" means anything.
@@ -33,12 +35,15 @@ export function PersonProfilePage({
   movies,
   studios,
   contracts,
+  awardEvents,
   onBack,
   onNegotiate,
   onSelectMovie
 }: PersonProfilePageProps) {
   const studioById = new Map(studios.map((s) => [s.id, s]));
+  const movieById = new Map(movies.map((m) => [m.id, m]));
   const { filmography, earnings, totalGross, activeContracts } = computePersonStats(person, movies, contracts);
+  const { wins, nominations, entries: awardEntries } = computePersonAwardStats(person, awardEvents);
   const available = hasEnergyForRole(person);
 
   return (
@@ -51,7 +56,9 @@ export function PersonProfilePage({
         <div className="card profile-identity-card">
           <div className="avatar-circle avatar-large">{initials(person.name)}</div>
           <h2>{person.name}</h2>
-          <div className="movie-meta">{person.roles.join(', ')}</div>
+          <div className="movie-meta">
+            {person.gender} · {person.roles.join(', ')}
+          </div>
         </div>
 
         <div className="card">
@@ -95,7 +102,36 @@ export function PersonProfilePage({
             <div className="stat-card-value">{activeContracts}</div>
             <div className="stat-card-label">Long Contracts</div>
           </div>
+          <div className="stat-card">
+            <div className="stat-card-value">🏆 {wins}</div>
+            <div className="stat-card-label">Award Wins</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-card-value">{nominations}</div>
+            <div className="stat-card-label">Nominations</div>
+          </div>
         </div>
+
+        {awardEntries.length > 0 && (
+          <div className="card profile-awards-card">
+            <h3>Awards</h3>
+            <ul className="box-office-weeks">
+              {awardEntries.map((entry, i) => (
+                <li key={`${entry.eventId}-${entry.category}-${i}`}>
+                  {entry.won ? '🏆 Won' : 'Nominated'} - {AWARD_CATEGORY_LABELS[entry.category]}, {entry.eventName}
+                  {' for '}
+                  {onSelectMovie ? (
+                    <button type="button" className="person-name-link" onClick={() => onSelectMovie(entry.movieId)}>
+                      {movieById.get(entry.movieId)?.title ?? 'Unknown Film'}
+                    </button>
+                  ) : (
+                    movieById.get(entry.movieId)?.title ?? 'Unknown Film'
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {onNegotiate && (
           <div className="card">

@@ -10,7 +10,7 @@ const HUB_PAGES: HubPage[] = [
   { tab: 'BoxOffice', label: 'All-Time Box Office', description: 'Every released film across the industry, ranked by total gross.' },
   { tab: 'Reviews', label: 'All-Time Reviews', description: 'Every reviewed film, ranked by critical score.' },
   { tab: 'WeeklyChart', label: 'Weekly Box Office Chart', description: "This week's top earners still playing in theaters." },
-  { tab: 'Awards', label: 'Awards Shows', description: 'The Indie Awards, Blockbuster Awards, and Golden Reels.' },
+  { tab: 'Awards', label: 'Awards Shows', description: 'The Indie Awards, Blockbuster Awards, and Oscars.' },
   { tab: 'Festivals', label: 'Festivals', description: 'The five yearly festivals and their premieres.' }
 ];
 

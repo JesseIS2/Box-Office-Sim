@@ -10,7 +10,7 @@ import { runCpuStudios, scheduleReadyProductions } from './cpuStudio';
 import { computeMovieReview } from './reviews';
 import { computeOpeningWeekend, computeNextWeekGross, isBoxOfficeRunFinished } from './boxOffice';
 import { updateFranchisePopularity, franchisesForMovie, combinedFranchiseBoost } from './franchise';
-import { ensureUpcomingEvents, autoSubmitCpuMovies, advanceAwardEvents, processPremieres } from './awards';
+import { ensureUpcomingEvents, autoSubmitMovies, advanceAwardEvents, processPremieres } from './awards';
 import { recoverEnergy } from './energy';
 import { addDays } from '../utils/date';
 
@@ -121,7 +121,7 @@ export function advanceOneWeek(state: GameState): GameState {
   movies = processPremieres(events, movies, people, nextDate);
 
   const cpuStudioIds = new Set(state.studios.filter((s) => !s.isPlayer).map((s) => s.id));
-  events = autoSubmitCpuMovies(events, movies, cpuStudioIds, nextDate);
+  events = autoSubmitMovies(events, movies, cpuStudioIds, nextDate);
   events = advanceAwardEvents(events, movies, nextDate);
 
   return { movies, studios, franchises, series, people, gameClock: { currentDate: nextDate }, awardEvents: events };

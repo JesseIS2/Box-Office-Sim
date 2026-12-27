@@ -72,7 +72,14 @@ function pickActorCharacter(
   if (candidates.length === 0) return null;
   const chosen = pick(candidates);
   used.add(chosen.id);
-  return { id: uid('character'), name: randomName().fullName, billing, actorId: chosen.id, actorDeal: recommendedDeal(chosen) };
+  return {
+    id: uid('character'),
+    name: randomName().fullName,
+    billing,
+    gender: chosen.gender,
+    actorId: chosen.id,
+    actorDeal: recommendedDeal(chosen)
+  };
 }
 
 interface GeneratedMovie {
@@ -227,7 +234,14 @@ function attemptCpuBlockbuster(
   const lead = pickBestAvailable('Actor', people, used);
   if (!lead) return null;
   used.add(lead.id);
-  characters.push({ id: uid('character'), name: randomName().fullName, billing: 'Lead', actorId: lead.id, actorDeal: recommendedDeal(lead) });
+  characters.push({
+    id: uid('character'),
+    name: randomName().fullName,
+    billing: 'Lead',
+    gender: lead.gender,
+    actorId: lead.id,
+    actorDeal: recommendedDeal(lead)
+  });
   const secondLead = pickBestAvailable('Actor', people, used);
   if (secondLead) {
     used.add(secondLead.id);
@@ -235,6 +249,7 @@ function attemptCpuBlockbuster(
       id: uid('character'),
       name: randomName().fullName,
       billing: 'Lead',
+      gender: secondLead.gender,
       actorId: secondLead.id,
       actorDeal: recommendedDeal(secondLead)
     });

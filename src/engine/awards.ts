@@ -132,9 +132,13 @@ function announceWinners(event: AwardEvent): AwardEvent['winners'] {
   return winners;
 }
 
-// CPU studios have no submission UI, so eligible releases of theirs are entered automatically
-// (the player still submits their own films manually from the Awards tab).
-export function autoSubmitCpuMovies(
+// Awards shows just consider every eligible release, same as real-world Oscar-style
+// qualification - there's no curatorial choice involved, so the player's own movies go in
+// automatically here too, exactly like CPU studios'. Festivals are different: they book a
+// pre-release premiere (see Movie.premiereEventId) and only take one film at a time, which
+// is a genuine choice, so the player still submits to those by hand from the Awards tab;
+// CPU studios still get auto-submitted to festivals too, since they have no submission UI.
+export function autoSubmitMovies(
   events: AwardEvent[],
   movies: Movie[],
   cpuStudioIds: Set<string>,
@@ -146,7 +150,7 @@ export function autoSubmitCpuMovies(
     const newlyEligible = movies
       .filter(
         (m) =>
-          cpuStudioIds.has(m.studioId) &&
+          (event.type === 'AwardsShow' || cpuStudioIds.has(m.studioId)) &&
           m.status === 'Released' &&
           !event.submittedMovieIds.includes(m.id) &&
           isBudgetEligible(event.budgetRule, m.budget)

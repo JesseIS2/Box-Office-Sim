@@ -25,7 +25,8 @@ const GENRE_ICONS: Record<Genre, string> = {
   Family: '🏡',
   History: '📜',
   Biopic: '🖋️',
-  Mystery: '🔍'
+  Mystery: '🔍',
+  Monster: '🦖'
 };
 
 function hashString(s: string): number {

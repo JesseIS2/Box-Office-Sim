@@ -25,17 +25,21 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
   return (
     <div className="awards-list">
       {sortedEvents(events).map((event) => {
-        const eligibleMovies = movies.filter((m) => {
-          // Only the player can hand-pick a submission - CPU studios submit their own
-          // movies automatically (see engine/awards.ts's autoSubmitCpuMovies).
-          if (m.studioId !== playerStudioId) return false;
-          if (event.submittedMovieIds.includes(m.id)) return false;
-          if (!isBudgetEligible(event.budgetRule, m.budget)) return false;
-          if (m.status === 'Released') return true;
-          // Only festivals accept a pre-release premiere booking, and only one at a time.
-          if (event.type !== 'Festival' || m.premiereEventId) return false;
-          return m.status === 'Announced' || (m.status === 'InProduction' && m.productionPhase === 'ReadyForRelease');
-        });
+        // Awards shows need no manual submission at all - eligible releases (the player's
+        // included) go in automatically, same as CPU studios (see engine/awards.ts's
+        // autoSubmitMovies). Only festivals involve a real choice: booking a pre-release
+        // premiere, one at a time, so that's the only submission UI left to show.
+        const eligibleMovies =
+          event.type !== 'Festival'
+            ? []
+            : movies.filter((m) => {
+                if (m.studioId !== playerStudioId) return false;
+                if (event.submittedMovieIds.includes(m.id)) return false;
+                if (!isBudgetEligible(event.budgetRule, m.budget)) return false;
+                if (m.status === 'Released') return true;
+                if (m.premiereEventId) return false;
+                return m.status === 'Announced' || (m.status === 'InProduction' && m.productionPhase === 'ReadyForRelease');
+              });
         const canSubmit = currentDate <= event.submissionDeadline;
 
         return (
@@ -52,7 +56,7 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
             <div className="movie-meta">Winners announced: {event.winnerDate}</div>
             <div className="movie-meta">{event.submittedMovieIds.length} film(s) submitted</div>
 
-            {canSubmit && !event.nominationsAnnounced && (
+            {event.type === 'Festival' && canSubmit && !event.nominationsAnnounced && (
               <div className="award-submit">
                 <select
                   defaultValue=""

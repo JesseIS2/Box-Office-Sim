@@ -18,7 +18,8 @@ export const GENRES = [
   'Family',
   'History',
   'Biopic',
-  'Mystery'
+  'Mystery',
+  'Monster'
 ] as const;
 
 export type Genre = (typeof GENRES)[number];

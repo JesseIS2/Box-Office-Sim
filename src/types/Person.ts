@@ -24,6 +24,10 @@ export const SKILLS = [
 
 export type Skill = (typeof SKILLS)[number];
 
+export const GENDERS = ['Male', 'Female', 'Non-Binary'] as const;
+
+export type Gender = (typeof GENDERS)[number];
+
 export const PRIMARY_SKILL_OF_ROLE: Record<Role, Skill> = {
   Director: 'Directing',
   Writer: 'Writing',
@@ -37,6 +41,7 @@ export const PRIMARY_SKILL_OF_ROLE: Record<Role, Skill> = {
 export interface Person {
   id: string;
   name: string;
+  gender: Gender;
   roles: Role[];
   // True skill values (1-100), hidden from the player. The UI only ever shows a
   // fuzzed range/grade derived from these - the reviews after release are what
