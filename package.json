@@ -1,6 +1,6 @@
 {
   "name": "box-office-sim",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Box Office Simulator - local desktop app",
   "main": "dist-electron/main.js",
   "private": true,

@@ -6,11 +6,11 @@ import { Series } from '../types/Series';
 import { Person } from '../types/Person';
 import { AwardEvent } from '../types/Awards';
 import { missingRequirements } from '../engine/production';
-import { addDays } from '../utils/date';
+import { addWeeks } from '../utils/date';
 import { formatMoney } from '../utils/format';
 import { MovieThumbnail } from './MovieThumbnail';
 
-const WATCH_WINDOW_DAYS = 21;
+const WATCH_WINDOW_WEEKS = 3;
 
 // Stalled productions and ones waiting on a release date surface first - that's what
 // actually needs a decision this week, ahead of ones already chugging along on their own.
@@ -99,7 +99,7 @@ export function Dashboard({
     (a, b) => PHASE_PRIORITY[a.productionPhase] - PHASE_PRIORITY[b.productionPhase]
   );
 
-  const watchDeadline = addDays(currentDate, WATCH_WINDOW_DAYS);
+  const watchDeadline = addWeeks(currentDate, WATCH_WINDOW_WEEKS);
   const movieById = new Map(movies.map((m) => [m.id, m]));
   const eventsToWatch = awardEvents
     .filter((e) => {
@@ -311,7 +311,7 @@ export function Dashboard({
       <section className="dashboard-section">
         <h2>Awards &amp; Festivals to Watch</h2>
         {eventsToWatch.length === 0 ? (
-          <p className="placeholder-note">Nothing on the calendar in the next {WATCH_WINDOW_DAYS} days.</p>
+          <p className="placeholder-note">Nothing on the calendar in the next {WATCH_WINDOW_WEEKS} weeks.</p>
         ) : (
           <ul className="watch-list">
             {eventsToWatch.map((event) => (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { MarketingStrategy, Movie } from '../types/Movie';
 import { Studio } from '../types/Studio';
-import { addDays } from '../utils/date';
+import { addWeeks, weeksBetween } from '../utils/date';
 import { MoneyInput } from './MoneyInput';
 
 const MARKETING_STRATEGIES: MarketingStrategy[] = ['Minimal', 'Standard', 'Wide', 'Saturation'];
@@ -32,7 +32,10 @@ export function ReleaseScheduler({ movie, studio, currentDate, onSchedule, onCan
   const [marketingSpend, setMarketingSpend] = useState(
     movie.marketingSpend ?? STRATEGY_DEFAULT_SPEND[movie.marketingStrategy ?? 'Standard']
   );
-  const [releaseDate, setReleaseDate] = useState(movie.releaseDate ?? addDays(currentDate, 90));
+  const [weeksFromNow, setWeeksFromNow] = useState(
+    movie.releaseDate ? Math.max(1, weeksBetween(currentDate, movie.releaseDate)) : 13
+  );
+  const releaseDate = addWeeks(currentDate, weeksFromNow);
   const [error, setError] = useState<string | null>(null);
   const alreadyScheduled = movie.status === 'Announced';
 
@@ -47,7 +50,7 @@ export function ReleaseScheduler({ movie, studio, currentDate, onSchedule, onCan
       setError(`${studio.name} only has ${formatMoney(studio.cash)} on hand.`);
       return;
     }
-    if (releaseDate < currentDate) {
+    if (weeksFromNow < 1) {
       setError('Release date cannot be in the past.');
       return;
     }
@@ -80,9 +83,15 @@ export function ReleaseScheduler({ movie, studio, currentDate, onSchedule, onCan
       </label>
 
       <label className="field">
-        Release Date
-        <input type="date" min={currentDate} value={releaseDate} onChange={(e) => setReleaseDate(e.target.value)} />
+        Weeks From Now
+        <input
+          type="number"
+          min={1}
+          value={weeksFromNow}
+          onChange={(e) => setWeeksFromNow(Math.max(1, Number(e.target.value) || 1))}
+        />
       </label>
+      <div className="movie-meta">Releases {releaseDate}</div>
 
       {alreadyScheduled && (
         <div className="movie-meta">

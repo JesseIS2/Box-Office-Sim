@@ -4,6 +4,7 @@ import { AwardCategory, AwardEvent, Nominee } from '../types/Awards';
 import { AWARD_EVENT_TEMPLATES, datesForTemplate, isBudgetEligible } from '../data/awardEvents';
 import { computeMovieReview } from './reviews';
 import { uid } from '../utils/id';
+import { gameDateYear } from '../utils/date';
 
 const NOMINEE_COUNT = 5;
 
@@ -13,7 +14,7 @@ const NOMINEE_COUNT = 5;
 const UPCOMING_INSTANCES_PER_TEMPLATE = 3;
 
 export function ensureUpcomingEvents(events: AwardEvent[], currentDate: string): AwardEvent[] {
-  const currentYear = new Date(currentDate).getFullYear();
+  const currentYear = gameDateYear(currentDate);
   const next = [...events];
 
   for (const template of AWARD_EVENT_TEMPLATES) {
@@ -24,15 +25,13 @@ export function ensureUpcomingEvents(events: AwardEvent[], currentDate: string):
 
     // Always append after the latest year already queued for this template, so a later
     // tick never regenerates a year that's already there.
-    let year =
-      existing.length > 0
-        ? Math.max(...existing.map((e) => new Date(`${e.winnerDate}T00:00:00`).getFullYear())) + 1
-        : currentYear;
+    let year = existing.length > 0 ? Math.max(...existing.map((e) => gameDateYear(e.winnerDate))) + 1 : currentYear;
     if (existing.length === 0 && datesForTemplate(template, year).submissionDeadline < currentDate) {
       year += 1;
     }
 
     for (let i = 0; i < deficit; i++) {
+      const dates = datesForTemplate(template, year);
       next.push({
         id: uid('award'),
         templateId: template.id,
@@ -41,7 +40,7 @@ export function ensureUpcomingEvents(events: AwardEvent[], currentDate: string):
         budgetRule: template.budgetRule,
         categories: template.categories,
         color: template.color,
-        ...datesForTemplate(template, year),
+        ...dates,
         submittedMovieIds: [],
         nominees: {},
         winners: {},
@@ -64,12 +63,10 @@ interface Candidate {
 // a Gender (types/Person.ts), so a nominee must match both to qualify. Keeping this as
 // data (not a chain of if/else) means a future category split only needs an entry here.
 const ACTING_CATEGORY_RULES: Partial<Record<AwardCategory, { billing: 'Lead' | 'Supporting'; gender: string }>> = {
-  BestLeadActorMale: { billing: 'Lead', gender: 'Male' },
-  BestLeadActorFemale: { billing: 'Lead', gender: 'Female' },
-  BestLeadActorNonBinary: { billing: 'Lead', gender: 'Non-Binary' },
-  BestSupportingActorMale: { billing: 'Supporting', gender: 'Male' },
-  BestSupportingActorFemale: { billing: 'Supporting', gender: 'Female' },
-  BestSupportingActorNonBinary: { billing: 'Supporting', gender: 'Non-Binary' }
+  BestLeadActor: { billing: 'Lead', gender: 'Male' },
+  BestLeadActress: { billing: 'Lead', gender: 'Female' },
+  BestSupportingActor: { billing: 'Supporting', gender: 'Male' },
+  BestSupportingActress: { billing: 'Supporting', gender: 'Female' }
 };
 
 function candidateForCategory(category: AwardCategory, movie: Movie, peopleById: Map<string, Person>): Candidate | null {
@@ -159,10 +156,14 @@ function announceWinners(event: AwardEvent): AwardEvent['winners'] {
 
 // Awards shows just consider every eligible release, same as real-world Oscar-style
 // qualification - there's no curatorial choice involved, so the player's own movies go in
-// automatically here too, exactly like CPU studios'. Festivals are different: they book a
-// pre-release premiere (see Movie.premiereEventId) and only take one film at a time, which
-// is a genuine choice, so the player still submits to those by hand from the Awards tab;
-// CPU studios still get auto-submitted to festivals too, since they have no submission UI.
+// automatically here too, exactly like CPU studios'. Eligibility for an AwardsShow is the
+// movie's release falling within that event's eligibleYear (the one full calendar year
+// before the ceremony's own year) - never submission-deadline-based like a Festival, so a
+// movie can never be split across ceremonies or carried over past its one eligible year.
+// Festivals are different: they book a pre-release premiere (see Movie.premiereEventId)
+// and only take one film at a time, which is a genuine choice, so the player still submits
+// to those by hand from the Awards tab; CPU studios still get auto-submitted to festivals
+// too, since they have no submission UI.
 export function autoSubmitMovies(
   events: AwardEvent[],
   movies: Movie[],
@@ -186,7 +187,9 @@ export function autoSubmitMovies(
         if (m.status !== 'Released') return false;
         if (event.submittedMovieIds.includes(m.id)) return false;
         if (!isBudgetEligible(event.budgetRule, m.budget)) return false;
-        if (event.type === 'AwardsShow') return true;
+        if (event.type === 'AwardsShow') {
+          return event.eligibleYear !== undefined && m.releaseDate !== undefined && gameDateYear(m.releaseDate) === event.eligibleYear;
+        }
         return cpuStudioIds.has(m.studioId) && !cpuFestivalClaimed.has(m.id);
       })
       .map((m) => m.id);

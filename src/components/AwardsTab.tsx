@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AwardEvent, BudgetRule } from '../types/Awards';
 import { Movie } from '../types/Movie';
 import { isBudgetEligible, INDIE_BUDGET_CEILING, BLOCKBUSTER_BUDGET_FLOOR } from '../data/awardEvents';
+import { gameDateYear } from '../utils/date';
 
 const BUDGET_RULE_LABELS: Record<BudgetRule, string> = {
   Any: 'Any budget',
@@ -24,7 +25,7 @@ function sortedEvents(events: AwardEvent[]): AwardEvent[] {
 }
 
 function yearOf(event: AwardEvent): number {
-  return new Date(`${event.nominationDate}T00:00:00`).getFullYear();
+  return gameDateYear(event.nominationDate);
 }
 
 export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmit, onUnsubmit, onSelectEvent }: AwardsTabProps) {
@@ -34,7 +35,7 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
     const distinct = Array.from(new Set(events.map(yearOf))).sort((a, b) => a - b);
     return distinct;
   }, [events]);
-  const currentYear = new Date(`${currentDate}T00:00:00`).getFullYear();
+  const currentYear = gameDateYear(currentDate);
   const [yearFilter, setYearFilter] = useState<number | 'All'>(currentYear);
 
   const visibleEvents = sortedEvents(events).filter((event) => yearFilter === 'All' || yearOf(event) === yearFilter);

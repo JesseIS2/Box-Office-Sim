@@ -1,25 +1,25 @@
+// Alphabetized (2026-12-28, per explicit user request) - keep any future genre addition
+// in alphabetical order too, rather than appending it at the end.
 export const GENRES = [
   'Action',
-  'Comedy',
-  'Drama',
-  'Horror',
-  'Sci-Fi',
-  'Fantasy',
-  'Romance',
-  'Thriller',
-  // Animation is a genre for now; it's a strong candidate for a deeper mechanic later
-  // (its own production pipeline/skill set) rather than just a tag.
-  'Animation',
-  'Documentary',
-  'Musical',
-  'Western',
-  'Crime',
   'Adventure',
-  'Family',
-  'History',
+  'Animation',
   'Biopic',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Family',
+  'Fantasy',
+  'History',
+  'Horror',
+  'Monster',
+  'Musical',
   'Mystery',
-  'Monster'
+  'Romance',
+  'Sci-Fi',
+  'Thriller',
+  'Western'
 ] as const;
 
 export type Genre = (typeof GENRES)[number];

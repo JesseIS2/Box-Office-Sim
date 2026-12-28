@@ -35,12 +35,10 @@ const CATEGORY_PRESTIGE_ORDER: AwardCategory[] = [
   'BestEditing',
   'BestCinematography',
   'BestScreenplay',
-  'BestSupportingActorNonBinary',
-  'BestSupportingActorMale',
-  'BestSupportingActorFemale',
-  'BestLeadActorNonBinary',
-  'BestLeadActorMale',
-  'BestLeadActorFemale',
+  'BestSupportingActor',
+  'BestSupportingActress',
+  'BestLeadActor',
+  'BestLeadActress',
   'BestDirector',
   'BestPicture'
 ];

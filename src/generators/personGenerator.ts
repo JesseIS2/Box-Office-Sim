@@ -7,7 +7,6 @@ const ROLE_WEIGHTS: Record<Role, number> = {
   Actor: 45,
   Director: 10,
   Writer: 15,
-  Producer: 12,
   Cinematographer: 8,
   Editor: 8,
   Composer: 8
@@ -90,9 +89,7 @@ function generateSalary(primarySkillAvg: number, fame: number): number {
 
 // Independent of name - the name list isn't split by gender, so there's nothing to key off.
 function genderFromRoll(roll: number): Gender {
-  if (roll < 0.48) return 'Male';
-  if (roll < 0.96) return 'Female';
-  return 'Non-Binary';
+  return roll < 0.5 ? 'Male' : 'Female';
 }
 
 function generateGender(): Gender {
@@ -106,6 +103,15 @@ export function deterministicGender(id: string): Gender {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
   return genderFromRoll((Math.abs(hash) % 1000) / 1000);
+}
+
+// Non-Binary was removed as a gender value 2026-12-28 (see types/Person.ts) - any already-
+// saved person/character with that old value is remapped here, using the same
+// deterministic-hash approach as deterministicGender so a given id always lands on the
+// same Male/Female result across reloads instead of flickering.
+export function remapLegacyGender(id: string, gender: string | undefined): Gender {
+  if (gender === 'Male' || gender === 'Female') return gender;
+  return deterministicGender(id);
 }
 
 export function generatePerson(): Person {

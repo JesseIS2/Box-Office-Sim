@@ -8,7 +8,7 @@ import { Series } from './types/Series';
 import { Contract } from './types/Contract';
 import { GameClock } from './types/GameClock';
 import { AwardEvent } from './types/Awards';
-import { generateIndustry, deterministicGender } from './generators/personGenerator';
+import { generateIndustry, remapLegacyGender } from './generators/personGenerator';
 import { createPlayerStudio, createCpuStudios } from './generators/studioGenerator';
 import {
   loadPeople,
@@ -59,7 +59,7 @@ import { depleteEnergy } from './engine/energy';
 import { contractPrepaymentCost } from './engine/contracts';
 import { franchisesForMovie } from './engine/franchise';
 import { advanceOneWeek, GameState } from './engine/gameTick';
-import { today, addDays } from './utils/date';
+import { startingGameDate, addWeeks, parseGameDate, WEEKS_PER_YEAR } from './utils/date';
 import { uid } from './utils/id';
 
 type RootTab = 'Dashboard' | 'Hub' | 'Create' | 'People' | 'Franchises';
@@ -110,7 +110,7 @@ function App() {
   const [gameClock, setGameClock] = useState<GameClock | null>(null);
   const [awardEvents, setAwardEvents] = useState<AwardEvent[]>([]);
   const [stack, setStack] = useState<Page[]>([{ screen: 'Dashboard' }]);
-  const [jumpDate, setJumpDate] = useState('');
+  const [jumpWeeks, setJumpWeeks] = useState('');
 
   const current = stack[stack.length - 1];
 
@@ -169,15 +169,16 @@ function App() {
 
     // A fresh game doesn't start from a dead stop - per explicit user request, CPU studios
     // have already been producing/releasing movies for the past year by the time the
-    // player ever sees the industry. Simulated from a year before "today" so the game
-    // clock still lands on today once the pre-sim is done.
+    // player ever sees the industry. Simulated from Week 1 of the year before the game's
+    // own start year (see utils/date.ts's START_YEAR), so 52 ticks lands exactly on
+    // Week 1 of START_YEAR once the pre-sim is done.
     let state: GameState = {
       movies: [],
       studios: [createPlayerStudio(studioName, startingBudget), ...createCpuStudios()],
       franchises: [],
       series: [],
       people: generateIndustry(),
-      gameClock: { currentDate: addDays(today(), -52 * 7) },
+      gameClock: { currentDate: addWeeks(startingGameDate(), -WEEKS_PER_YEAR) },
       awardEvents: []
     };
     for (let week = 0; week < 52; week++) state = advanceOneWeek(state);
@@ -246,15 +247,16 @@ function App() {
     ]);
 
     if (savedPeople && savedPeople.length > 0) {
-      // Older saves predate the energy system and/or gender field - default everyone to
-      // fully rested with a mid-range recovery rate, and a deterministic (not re-randomized
-      // every load) gender, rather than losing the save.
+      // Older saves predate the energy system and/or gender field, or may still carry the
+      // removed 'Non-Binary' gender value - default everyone to fully rested with a
+      // mid-range recovery rate, and a deterministic (not re-randomized every load) gender,
+      // rather than losing the save.
       setPeople(
         savedPeople.map((p) => ({
           ...p,
           energy: p.energy ?? 100,
           energyRecoveryRate: p.energyRecoveryRate ?? 12,
-          gender: p.gender ?? deterministicGender(p.id)
+          gender: remapLegacyGender(p.id, p.gender)
         }))
       );
     } else {
@@ -268,7 +270,13 @@ function App() {
     // seriesIds) gets one synthetic Series created for it (carrying over its old
     // movieIds, same name as the franchise); any movie that pointed at that franchise is
     // repointed at the new series. This runs once - new saves already have seriesIds.
-    const legacyMovies = (savedMovies ?? []) as (Movie & { franchiseId?: string })[];
+    // Characters may still carry the removed 'Non-Binary' gender value - remap those too,
+    // same deterministic approach as Person.gender above. Character.gender is optional, so
+    // only touch it when present.
+    const legacyMovies = ((savedMovies ?? []) as (Movie & { franchiseId?: string })[]).map((m) => ({
+      ...m,
+      characters: m.characters.map((c) => (c.gender ? { ...c, gender: remapLegacyGender(c.id, c.gender) } : c))
+    }));
     const legacyFranchises = (savedFranchises ?? []) as (Franchise & { movieIds?: string[] })[];
     const needsMigration = legacyFranchises.some((f) => !f.seriesIds);
 
@@ -319,7 +327,7 @@ function App() {
       setStudios(list);
     }
 
-    const clock = savedClock ?? { currentDate: today() };
+    const clock = savedClock ?? { currentDate: startingGameDate() };
     if (!savedClock) saveGameClock(clock);
     setGameClock(clock);
 
@@ -650,12 +658,8 @@ function App() {
     commitGameState(advanceOneWeek({ movies, studios, franchises, series, people, gameClock, awardEvents }));
   }
 
-  function handleJumpToDate(targetDate: string) {
-    if (!gameClock || !people) return;
-    const weeks = Math.ceil(
-      (new Date(targetDate).getTime() - new Date(gameClock.currentDate).getTime()) / (7 * 24 * 60 * 60 * 1000)
-    );
-    if (weeks < 1) return;
+  function handleJumpAhead(weeks: number) {
+    if (!gameClock || !people || weeks < 1) return;
 
     let state: GameState = { movies, studios, franchises, series, people, gameClock, awardEvents };
     for (let i = 0; i < weeks; i++) {
@@ -915,21 +919,25 @@ function App() {
         </nav>
         {gameClock && (
           <div className="game-clock">
-            <span>Week of {gameClock.currentDate}</span>
+            <span>
+              Year {parseGameDate(gameClock.currentDate).year}, Week {parseGameDate(gameClock.currentDate).week}
+            </span>
             <button type="button" onClick={handleAdvanceWeek}>
               Advance Week
             </button>
             <input
-              type="date"
-              min={gameClock.currentDate}
-              value={jumpDate}
-              onChange={(e) => setJumpDate(e.target.value)}
+              type="number"
+              min={1}
+              placeholder="Weeks"
+              value={jumpWeeks}
+              onChange={(e) => setJumpWeeks(e.target.value)}
             />
             <button
               type="button"
               onClick={() => {
-                if (jumpDate) handleJumpToDate(jumpDate);
-                setJumpDate('');
+                const weeks = Number(jumpWeeks);
+                if (weeks > 0) handleJumpAhead(weeks);
+                setJumpWeeks('');
               }}
             >
               Jump Ahead

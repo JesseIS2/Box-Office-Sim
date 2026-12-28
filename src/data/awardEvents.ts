@@ -1,4 +1,5 @@
 import { AwardCategory, BudgetRule, EventType } from '../types/Awards';
+import { formatGameDate } from '../utils/date';
 
 // A film's production budget (see engine/budget.ts) must fall below this to be eligible
 // for the Indie Awards, or at/above this for the Blockbuster Awards. The Oscars
@@ -12,27 +13,24 @@ export function isBudgetEligible(rule: BudgetRule, budget: number): boolean {
   return true;
 }
 
-// Fictional festivals/awards show, not real-world ones. Each fires once a year on fixed
-// day-of-year offsets; see engine/awards.ts for how instances get spawned from these.
+// Fictional festivals/awards show, not real-world ones.
 export interface AwardEventTemplate {
   id: string;
   name: string;
   type: EventType;
   budgetRule: BudgetRule;
   categories: AwardCategory[];
-  submissionDay: number; // day of year
-  nominationDay: number;
-  winnerDay: number;
   color?: string;
+  // Festivals only - fixed week-of-year (1-52) offsets, fired once a year. AwardsShows
+  // always nominate on Week 1 / announce winners on Week 2 of their own ceremony year
+  // instead (see datesForTemplate below), so they don't use these at all.
+  submissionWeek?: number;
+  nominationWeek?: number;
+  winnerWeek?: number;
 }
 
-const LEAD_ACTING_CATEGORIES: AwardCategory[] = ['BestLeadActorMale', 'BestLeadActorFemale', 'BestLeadActorNonBinary'];
-const ALL_ACTING_CATEGORIES: AwardCategory[] = [
-  ...LEAD_ACTING_CATEGORIES,
-  'BestSupportingActorMale',
-  'BestSupportingActorFemale',
-  'BestSupportingActorNonBinary'
-];
+const LEAD_ACTING_CATEGORIES: AwardCategory[] = ['BestLeadActor', 'BestLeadActress'];
+const ALL_ACTING_CATEGORIES: AwardCategory[] = [...LEAD_ACTING_CATEGORIES, 'BestSupportingActor', 'BestSupportingActress'];
 
 // Named after fictional places, not real festivals - same "no real brand association"
 // convention as everything else generated in this game (CPU studios, franchises, etc).
@@ -43,9 +41,9 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector'],
-    submissionDay: 40,
-    nominationDay: 55,
-    winnerDay: 62,
+    submissionWeek: 6,
+    nominationWeek: 8,
+    winnerWeek: 9,
     color: '#2a9d8f'
   },
   {
@@ -54,9 +52,9 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', ...LEAD_ACTING_CATEGORIES],
-    submissionDay: 100,
-    nominationDay: 115,
-    winnerDay: 122,
+    submissionWeek: 14,
+    nominationWeek: 16,
+    winnerWeek: 17,
     color: '#e76f51'
   },
   {
@@ -65,9 +63,9 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', 'BestScreenplay'],
-    submissionDay: 160,
-    nominationDay: 175,
-    winnerDay: 182,
+    submissionWeek: 23,
+    nominationWeek: 25,
+    winnerWeek: 26,
     color: '#588157'
   },
   {
@@ -76,9 +74,9 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', 'BestCinematography'],
-    submissionDay: 220,
-    nominationDay: 235,
-    winnerDay: 242,
+    submissionWeek: 31,
+    nominationWeek: 34,
+    winnerWeek: 35,
     color: '#457b9d'
   },
   {
@@ -87,9 +85,9 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     type: 'Festival',
     budgetRule: 'Any',
     categories: ['BestPicture', 'BestDirector', 'BestEditing'],
-    submissionDay: 280,
-    nominationDay: 295,
-    winnerDay: 302,
+    submissionWeek: 40,
+    nominationWeek: 42,
+    winnerWeek: 43,
     color: '#e9c46a'
   },
   {
@@ -97,20 +95,14 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
     name: 'The Indie Awards',
     type: 'AwardsShow',
     budgetRule: 'IndieOnly',
-    categories: ['BestPicture', 'BestDirector', 'BestScreenplay', ...LEAD_ACTING_CATEGORIES],
-    submissionDay: 70,
-    nominationDay: 85,
-    winnerDay: 92
+    categories: ['BestPicture', 'BestDirector', 'BestScreenplay', ...LEAD_ACTING_CATEGORIES]
   },
   {
     id: 'blockbuster-awards',
     name: 'The Blockbuster Awards',
     type: 'AwardsShow',
     budgetRule: 'BlockbusterOnly',
-    categories: ['BestPicture', 'BestDirector', ...LEAD_ACTING_CATEGORIES, 'BestCinematography', 'BestScore'],
-    submissionDay: 190,
-    nominationDay: 205,
-    winnerDay: 212
+    categories: ['BestPicture', 'BestDirector', ...LEAD_ACTING_CATEGORIES, 'BestCinematography', 'BestScore']
   },
   {
     id: 'golden-reels',
@@ -125,23 +117,32 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
       'BestCinematography',
       'BestEditing',
       'BestScore'
-    ],
-    submissionDay: 320,
-    nominationDay: 345,
-    winnerDay: 352
+    ]
   }
 ];
 
-function dateForDayOfYear(year: number, dayOfYear: number): string {
-  const d = new Date(year, 0, 1);
-  d.setDate(d.getDate() + (dayOfYear - 1));
-  return d.toISOString().slice(0, 10);
-}
-
+// Festivals: fixed week-of-year offsets within `year`, unchanged cycle-to-cycle.
+// AwardsShows: nominate on Week 1 / announce winners on Week 2 of `year` (the ceremony
+// year), considering only movies released during the *entire prior year* (`eligibleYear`)
+// - per explicit user request, so a movie's eligibility always covers its actual release
+// year, never splits across ceremonies or carries over indefinitely. Submission (in the
+// AwardEvent/autoSubmitMovies sense) still exists for AwardsShows - it's just driven by
+// `eligibleYear` instead of a submission window, and `submissionDeadline` is set equal to
+// `nominationDate` so autoSubmitMovies' existing "stop once submission closes" guard still
+// works unchanged. Festivals don't use eligibleYear at all - they stay purely
+// submission/budget driven, exactly as before.
 export function datesForTemplate(template: AwardEventTemplate, year: number) {
+  if (template.type === 'AwardsShow') {
+    return {
+      eligibleYear: year - 1,
+      submissionDeadline: formatGameDate(year, 1),
+      nominationDate: formatGameDate(year, 1),
+      winnerDate: formatGameDate(year, 2)
+    };
+  }
   return {
-    submissionDeadline: dateForDayOfYear(year, template.submissionDay),
-    nominationDate: dateForDayOfYear(year, template.nominationDay),
-    winnerDate: dateForDayOfYear(year, template.winnerDay)
+    submissionDeadline: formatGameDate(year, template.submissionWeek!),
+    nominationDate: formatGameDate(year, template.nominationWeek!),
+    winnerDate: formatGameDate(year, template.winnerWeek!)
   };
 }

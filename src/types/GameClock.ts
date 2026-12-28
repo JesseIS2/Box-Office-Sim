@@ -1,3 +1,3 @@
 export interface GameClock {
-  currentDate: string; // ISO date, advances a week at a time
+  currentDate: string; // "<year>-W<week>" (52 weeks/year, see utils/date.ts) - advances a week at a time
 }

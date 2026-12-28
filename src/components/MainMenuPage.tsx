@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SaveSlotMeta } from '../storage/storage';
 import { formatMoney } from '../utils/format';
+import { parseGameDate } from '../utils/date';
 
 export interface SaveSlotPreview extends SaveSlotMeta {
   currentDate?: string;
@@ -37,7 +38,11 @@ export function MainMenuPage({ slots, onNewGame, onContinue, onDelete }: MainMen
               <div className="save-slot-info">
                 <div className="save-slot-name">{slot.studioName}</div>
                 <div className="movie-meta">Started with {formatMoney(slot.startingBudget)}</div>
-                {slot.currentDate && <div className="movie-meta">Week of {slot.currentDate}</div>}
+                {slot.currentDate && (
+                  <div className="movie-meta">
+                    Year {parseGameDate(slot.currentDate).year}, Week {parseGameDate(slot.currentDate).week}
+                  </div>
+                )}
                 {slot.cash !== undefined && <div className="movie-meta">Cash: {formatMoney(slot.cash)}</div>}
               </div>
               <div className="save-slot-actions">

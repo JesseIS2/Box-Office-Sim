@@ -1,14 +1,11 @@
 import { Genre } from './Genre';
 
-export const ROLES = [
-  'Director',
-  'Writer',
-  'Producer',
-  'Actor',
-  'Cinematographer',
-  'Editor',
-  'Composer'
-] as const;
+// Producer was removed as a castable role 2026-12-28, per explicit user request - it was
+// already excluded from review-score weighting (see engine/reviews.ts) as a business role,
+// not an artistic one, so dropping it as a role entirely was a small step further, not a
+// reversal. Don't reintroduce it without the user asking; the 'Producing' skill itself
+// stays (still shown in a person's skill list as flavor), it's just no longer a crew seat.
+export const ROLES = ['Director', 'Writer', 'Actor', 'Cinematographer', 'Editor', 'Composer'] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -24,14 +21,19 @@ export const SKILLS = [
 
 export type Skill = (typeof SKILLS)[number];
 
-export const GENDERS = ['Male', 'Female', 'Non-Binary'] as const;
+// Non-Binary was removed 2026-12-28, per explicit user request - too few Non-Binary parts
+// ever got cast for the gendered acting-award categories to have a real nominee pool,
+// which read as a bug rather than a reflection of real scarcity. Don't reintroduce a third
+// gender value without the user asking; any legacy saved 'Non-Binary' person/character is
+// remapped deterministically on load (see generators/personGenerator.ts's
+// remapLegacyGender).
+export const GENDERS = ['Male', 'Female'] as const;
 
 export type Gender = (typeof GENDERS)[number];
 
 export const PRIMARY_SKILL_OF_ROLE: Record<Role, Skill> = {
   Director: 'Directing',
   Writer: 'Writing',
-  Producer: 'Producing',
   Actor: 'Acting',
   Cinematographer: 'Cinematography',
   Editor: 'Editing',

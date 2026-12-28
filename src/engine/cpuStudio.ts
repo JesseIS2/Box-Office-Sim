@@ -14,7 +14,7 @@ import { generateFranchiseName, generateSeriesName } from '../generators/franchi
 import { randomName } from '../generators/names';
 import { hasEnergyForRole, depleteEnergy } from './energy';
 import { uid } from '../utils/id';
-import { addDays } from '../utils/date';
+import { addWeeks } from '../utils/date';
 
 const GREENLIGHT_CHANCE = 0.5;
 const MAX_CONCURRENT_PRODUCTIONS = 5;
@@ -403,7 +403,7 @@ export function scheduleReadyProductions(
         marketingSpend = Math.max(0, Math.round((cash * (0.1 + Math.random() * 0.15)) / 100_000) * 100_000);
         cash -= marketingSpend;
       }
-      const releaseDate = addDays(currentDate, (2 + Math.floor(Math.random() * 6)) * 7);
+      const releaseDate = addWeeks(currentDate, 2 + Math.floor(Math.random() * 6));
       return {
         ...movie,
         status: 'Announced' as const,

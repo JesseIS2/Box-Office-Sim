@@ -12,7 +12,7 @@ import { computeOpeningWeekend, computeNextWeekGross, isBoxOfficeRunFinished } f
 import { updateFranchisePopularity, franchisesForMovie, combinedFranchiseBoost } from './franchise';
 import { ensureUpcomingEvents, autoSubmitMovies, advanceAwardEvents, processPremieres } from './awards';
 import { recoverEnergy } from './energy';
-import { addDays } from '../utils/date';
+import { addWeeks } from '../utils/date';
 
 // Every studio's cut of its own movies' box office gross, credited back to studio.cash as
 // it comes in - originally a CPU-only fix (studios had no income besides starting cash and
@@ -49,7 +49,7 @@ export function advanceOneWeek(state: GameState): GameState {
   // someone who was too drained last week but has since rested.
   let people = recoverEnergy(state.people);
   const peopleById = new Map(people.map((p) => [p.id, p]));
-  const nextDate = addDays(state.gameClock.currentDate, 7);
+  const nextDate = addWeeks(state.gameClock.currentDate, 1);
 
   let movies = state.movies.map((m) => (m.status === 'InProduction' ? advanceProductionPhase(m, peopleById) : m));
 

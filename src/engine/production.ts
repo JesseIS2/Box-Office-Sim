@@ -4,7 +4,7 @@ import { Person } from '../types/Person';
 // Every non-Writer crew role a movie needs filled before it can move from the
 // post-writing stall into filming. Writer is handled separately - it's already
 // required at greenlight, so it can never be the thing a movie stalls on.
-export const REQUIRED_CREW_ROLES: CrewMember['role'][] = ['Director', 'Producer', 'Cinematographer', 'Editor', 'Composer'];
+export const REQUIRED_CREW_ROLES: CrewMember['role'][] = ['Director', 'Cinematographer', 'Editor', 'Composer'];
 
 function averageSkill(personIds: string[], skill: 'Writing' | 'Directing', peopleById: Map<string, Person>): number {
   const scores = personIds.map((id) => peopleById.get(id)?.skills[skill]).filter((s): s is number => s !== undefined);
