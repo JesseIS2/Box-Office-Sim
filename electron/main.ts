@@ -76,6 +76,16 @@ function createWindow() {
     win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
 
+  // DevTools are otherwise impossible to reach in a packaged build - there's no menu bar
+  // accelerator for it by default, so a bug that only shows up there (like inputs not
+  // accepting keystrokes) can never be diagnosed from a bug report alone. F12 opens them
+  // in both dev and production.
+  win.webContents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') {
+      win.webContents.toggleDevTools();
+    }
+  });
+
   return win;
 }
 
