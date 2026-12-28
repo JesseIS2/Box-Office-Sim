@@ -3,6 +3,7 @@ import { AwardEvent, BudgetRule } from '../types/Awards';
 import { Movie } from '../types/Movie';
 import { isBudgetEligible, INDIE_BUDGET_CEILING, BLOCKBUSTER_BUDGET_FLOOR } from '../data/awardEvents';
 import { gameDateYear } from '../utils/date';
+import { confirmDialog } from '../utils/confirmDialog';
 
 const BUDGET_RULE_LABELS: Record<BudgetRule, string> = {
   Any: 'Any budget',
@@ -114,7 +115,7 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
                         type="button"
                         className="remove-btn"
                         onClick={() => {
-                          if (window.confirm(`Unsubmit "${movie.title}" from ${event.name}?`)) {
+                          if (confirmDialog(`Unsubmit "${movie.title}" from ${event.name}?`)) {
                             onUnsubmit(event.id, movie.id);
                           }
                         }}
@@ -138,7 +139,7 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
                     const movie = movieById.get(movieId);
                     if (!movie) return;
                     const isPremiere = movie.status !== 'Released';
-                    const confirmed = window.confirm(
+                    const confirmed = confirmDialog(
                       isPremiere
                         ? `Submit "${movie.title}" to ${event.name}? This books it as that festival's premiere - only one festival can be booked per film, and its review will come from this showing.`
                         : `Submit "${movie.title}" to ${event.name}?`

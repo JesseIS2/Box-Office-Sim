@@ -60,6 +60,7 @@ import { contractPrepaymentCost } from './engine/contracts';
 import { franchisesForMovie } from './engine/franchise';
 import { advanceOneWeek, GameState } from './engine/gameTick';
 import { startingGameDate, addWeeks, parseGameDate, WEEKS_PER_YEAR, isGameDate } from './utils/date';
+import { confirmDialog } from './utils/confirmDialog';
 import { uid } from './utils/id';
 
 type RootTab = 'Dashboard' | 'Hub' | 'Create' | 'People' | 'Franchises';
@@ -120,7 +121,7 @@ function App() {
   // different top nav tab, or Main Menu) leave while still on that screen.
   function confirmLeaveCreateMovie(): boolean {
     if (current.screen !== 'Create') return true;
-    return window.confirm("Leave Create Movie now? This movie hasn't been greenlit yet, so it won't be saved.");
+    return confirmDialog("Leave Create Movie now? This movie hasn't been greenlit yet, so it won't be saved.");
   }
 
   // Root tabs replace the whole stack (switching top-level tabs abandons wherever you were
