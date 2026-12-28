@@ -174,6 +174,15 @@ export function autoSubmitMovies(
   // player follows by hand via premiereEventId) - tracked across the whole pass, not per
   // event, since this function considers every Festival event in one call.
   const cpuFestivalClaimed = new Set<string>();
+  // Every Festival's submission window is open from the start of its year through its own
+  // deadline (no lower bound - see the currentDate check below), so on any given week every
+  // still-open Festival is checked in the same call and would otherwise all draw from the
+  // exact same shared pool of released-and-unclaimed CPU movies. Without a cap, whichever
+  // Festival happens to be processed first (events.map runs in a fixed template order,
+  // unrelated to whose deadline is soonest) would claim the *entire* pool the very first
+  // week any of them become eligible, leaving the other Festivals that year with nothing -
+  // capping each Festival's lineup lets the pool stretch across all of them instead.
+  const FESTIVAL_TARGET_LINEUP_SIZE = 10;
   for (const event of events) {
     if (event.type !== 'Festival') continue;
     for (const movieId of event.submittedMovieIds) cpuFestivalClaimed.add(movieId);
@@ -182,7 +191,7 @@ export function autoSubmitMovies(
   return events.map((event) => {
     if (currentDate > event.submissionDeadline) return event;
 
-    const newlyEligible = movies
+    let newlyEligible = movies
       .filter((m) => {
         if (m.status !== 'Released') return false;
         if (event.submittedMovieIds.includes(m.id)) return false;
@@ -193,6 +202,11 @@ export function autoSubmitMovies(
         return cpuStudioIds.has(m.studioId) && !cpuFestivalClaimed.has(m.id);
       })
       .map((m) => m.id);
+
+    if (event.type === 'Festival') {
+      const remainingSlots = Math.max(0, FESTIVAL_TARGET_LINEUP_SIZE - event.submittedMovieIds.length);
+      newlyEligible = newlyEligible.slice(0, remainingSlots);
+    }
 
     if (newlyEligible.length === 0) return event;
     if (event.type === 'Festival') {

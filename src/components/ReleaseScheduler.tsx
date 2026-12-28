@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { MarketingStrategy, Movie } from '../types/Movie';
 import { Studio } from '../types/Studio';
-import { addWeeks, weeksBetween } from '../utils/date';
+import { addWeeks, weeksBetween, parseGameDate } from '../utils/date';
+import { activeSeasonalEvents } from '../data/boxOfficeEvents';
 import { MoneyInput } from './MoneyInput';
 
 const MARKETING_STRATEGIES: MarketingStrategy[] = ['Minimal', 'Standard', 'Wide', 'Saturation'];
@@ -36,6 +37,7 @@ export function ReleaseScheduler({ movie, studio, currentDate, onSchedule, onCan
     movie.releaseDate ? Math.max(1, weeksBetween(currentDate, movie.releaseDate)) : 13
   );
   const releaseDate = addWeeks(currentDate, weeksFromNow);
+  const seasonalEvents = activeSeasonalEvents(parseGameDate(releaseDate).week, movie.genres);
   const [error, setError] = useState<string | null>(null);
   const alreadyScheduled = movie.status === 'Announced';
 
@@ -92,6 +94,11 @@ export function ReleaseScheduler({ movie, studio, currentDate, onSchedule, onCan
         />
       </label>
       <div className="movie-meta">Releases {releaseDate}</div>
+      {seasonalEvents.length > 0 && (
+        <div className="movie-meta stat-up">
+          {seasonalEvents.map((e) => e.name).join(', ')} will be running - a bigger opening is likely.
+        </div>
+      )}
 
       {alreadyScheduled && (
         <div className="movie-meta">

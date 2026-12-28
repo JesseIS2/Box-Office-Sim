@@ -32,15 +32,17 @@ export interface AwardEventTemplate {
 const LEAD_ACTING_CATEGORIES: AwardCategory[] = ['BestLeadActor', 'BestLeadActress'];
 const ALL_ACTING_CATEGORIES: AwardCategory[] = [...LEAD_ACTING_CATEGORIES, 'BestSupportingActor', 'BestSupportingActress'];
 
-// Named after fictional places, not real festivals - same "no real brand association"
-// convention as everything else generated in this game (CPU studios, franchises, etc).
+// Renamed to real cities 2026-12-28, per explicit user request - this overrides the usual
+// "fictional places only" convention for festivals specifically (the ids are kept stable
+// regardless, see the comment on datesForTemplate/AwardEvent.templateId). All 5 now carry
+// the full category set, same as the Oscars - also per explicit request ("not just 2 or 3").
 export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   {
     id: 'lagoon',
-    name: 'Carrow Bay Film Festival',
+    name: 'New York City Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
-    categories: ['BestPicture', 'BestDirector'],
+    categories: ['BestPicture', 'BestDirector', ...ALL_ACTING_CATEGORIES, 'BestScreenplay', 'BestCinematography', 'BestEditing', 'BestScore'],
     submissionWeek: 6,
     nominationWeek: 8,
     winnerWeek: 9,
@@ -48,10 +50,10 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   },
   {
     id: 'riviera',
-    name: 'Meridian Coast Film Festival',
+    name: 'Tokyo Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
-    categories: ['BestPicture', 'BestDirector', ...LEAD_ACTING_CATEGORIES],
+    categories: ['BestPicture', 'BestDirector', ...ALL_ACTING_CATEGORIES, 'BestScreenplay', 'BestCinematography', 'BestEditing', 'BestScore'],
     submissionWeek: 14,
     nominationWeek: 16,
     winnerWeek: 17,
@@ -59,10 +61,10 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   },
   {
     id: 'timberline',
-    name: 'Thorncliff Film Festival',
+    name: 'Paris Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
-    categories: ['BestPicture', 'BestDirector', 'BestScreenplay'],
+    categories: ['BestPicture', 'BestDirector', ...ALL_ACTING_CATEGORIES, 'BestScreenplay', 'BestCinematography', 'BestEditing', 'BestScore'],
     submissionWeek: 23,
     nominationWeek: 25,
     winnerWeek: 26,
@@ -70,10 +72,10 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   },
   {
     id: 'frostlight',
-    name: 'Saltmere Film Festival',
+    name: 'Cairo Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
-    categories: ['BestPicture', 'BestDirector', 'BestCinematography'],
+    categories: ['BestPicture', 'BestDirector', ...ALL_ACTING_CATEGORIES, 'BestScreenplay', 'BestCinematography', 'BestEditing', 'BestScore'],
     submissionWeek: 31,
     nominationWeek: 34,
     winnerWeek: 35,
@@ -81,10 +83,10 @@ export const AWARD_EVENT_TEMPLATES: AwardEventTemplate[] = [
   },
   {
     id: 'harborview',
-    name: 'Ashgrove Film Festival',
+    name: 'Sydney Film Festival',
     type: 'Festival',
     budgetRule: 'Any',
-    categories: ['BestPicture', 'BestDirector', 'BestEditing'],
+    categories: ['BestPicture', 'BestDirector', ...ALL_ACTING_CATEGORIES, 'BestScreenplay', 'BestCinematography', 'BestEditing', 'BestScore'],
     submissionWeek: 40,
     nominationWeek: 42,
     winnerWeek: 43,

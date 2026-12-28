@@ -6,6 +6,7 @@ import { Series } from '../types/Series';
 import { Person } from '../types/Person';
 import { missingRequirements } from '../engine/production';
 import { franchisesForMovie } from '../engine/franchise';
+import { BOX_OFFICE_REVENUE_SHARE } from '../engine/gameTick';
 import { formatMoney } from '../utils/format';
 import { MovieThumbnail } from './MovieThumbnail';
 
@@ -22,6 +23,10 @@ interface MoviePageProps {
   // released one gets a read-only page.
   onOpenCasting?: () => void;
   onOpenScheduler?: () => void;
+  // True when scheduling is specifically blocked on a pending festival premiere (as
+  // opposed to just not being the player's movie, or already released) - shown as a note
+  // in place of the Schedule Release button, which App.tsx withholds in this case.
+  awaitingFestivalPremiere?: boolean;
 }
 
 function totalGross(movie: Movie): number {
@@ -55,7 +60,8 @@ export function MoviePage({
   onSelectPerson,
   onSelectFranchise,
   onOpenCasting,
-  onOpenScheduler
+  onOpenScheduler,
+  awaitingFestivalPremiere
 }: MoviePageProps) {
   const [reviewExpanded, setReviewExpanded] = useState(false);
   const studio = studios.find((s) => s.id === movie.studioId);
@@ -106,6 +112,12 @@ export function MoviePage({
                   {movie.status === 'Announced' ? 'Change Release Plan' : 'Schedule Release'}
                 </button>
               )}
+            </div>
+          )}
+          {awaitingFestivalPremiere && (
+            <div className="movie-meta">
+              Booked to premiere at {movie.premiereEventName} - its release can be scheduled once that premiere has
+              happened.
             </div>
           )}
         </div>
@@ -194,7 +206,9 @@ export function MoviePage({
                 </li>
               ))}
             </ul>
+            <div className="movie-meta">Opening Gross: {formatMoney(movie.boxOffice[0]?.gross ?? 0)}</div>
             <div className="movie-meta">Total Gross: {formatMoney(totalGross(movie))}</div>
+            <div className="movie-meta">Revenue (studio's cut): {formatMoney(totalGross(movie) * BOX_OFFICE_REVENUE_SHARE)}</div>
           </div>
         )}
 

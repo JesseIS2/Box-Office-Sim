@@ -75,7 +75,11 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
                 if (!isBudgetEligible(event.budgetRule, m.budget)) return false;
                 if (m.status === 'Released') return true;
                 if (m.premiereEventId) return false;
-                return m.status === 'Announced' || (m.status === 'InProduction' && m.productionPhase === 'ReadyForRelease');
+                // A movie that already has its wide release scheduled can't also be booked
+                // for a pre-release festival premiere - the two are mutually exclusive
+                // (schedule a release first, or book a premiere first, never both at once).
+                if (m.releaseDate) return false;
+                return m.status === 'InProduction' && m.productionPhase === 'ReadyForRelease';
               });
         const canSubmit = currentDate <= event.submissionDeadline;
         const canUnsubmit = event.type === 'Festival' && canSubmit && !event.nominationsAnnounced;
@@ -89,7 +93,7 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
           >
             <h3>
               <button type="button" className="person-name-link" onClick={() => onSelectEvent(event.id)}>
-                {event.name}
+                {event.name} {yearOf(event)}
               </button>{' '}
               <span className="award-type">({event.type})</span>
             </h3>

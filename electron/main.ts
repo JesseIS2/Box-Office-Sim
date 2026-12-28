@@ -13,17 +13,21 @@ function dataFilePath(key: string): string {
   return path.join(dir, `${safeKey}.json`);
 }
 
-ipcMain.handle('storage:save', (_event, key: string, data: unknown) => {
-  fs.writeFileSync(dataFilePath(key), JSON.stringify(data, null, 2), 'utf-8');
+// Async, not writeFileSync - most UI actions fire off several of these saves (people,
+// movies, studios, franchises, series...) back to back, and a sync write blocks the whole
+// main process (window redraw included) for each one in turn. Writing async lets them run
+// concurrently instead of serially stalling the app on every button press.
+ipcMain.handle('storage:save', async (_event, key: string, data: unknown) => {
+  await fs.promises.writeFile(dataFilePath(key), JSON.stringify(data, null, 2), 'utf-8');
   return true;
 });
 
 ipcMain.handle('app:getVersion', () => app.getVersion());
 
-ipcMain.handle('storage:load', (_event, key: string) => {
+ipcMain.handle('storage:load', async (_event, key: string) => {
   const file = dataFilePath(key);
   if (!fs.existsSync(file)) return null;
-  const raw = fs.readFileSync(file, 'utf-8');
+  const raw = await fs.promises.readFile(file, 'utf-8');
   try {
     return JSON.parse(raw);
   } catch (err) {

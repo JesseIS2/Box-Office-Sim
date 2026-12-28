@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AwardCategory, AwardEvent, AWARD_CATEGORY_LABELS, Nominee } from '../types/Awards';
 import { Movie } from '../types/Movie';
 import { Person } from '../types/Person';
+import { gameDateYear } from '../utils/date';
 
 interface AwardCeremonyPageProps {
   event: AwardEvent;
@@ -127,9 +128,16 @@ export function AwardCeremonyPage({ event, movies, people, onBack }: AwardCeremo
 
       <div className="card ceremony-header" style={event.color ? { borderLeft: `4px solid ${event.color}` } : undefined}>
         <h2>
-          {event.name} <span className="award-type">({event.type})</span>
+          {event.name} {gameDateYear(event.nominationDate)} <span className="award-type">({event.type})</span>
         </h2>
-        <div className="movie-meta">{event.submittedMovieIds.length} film(s) submitted</div>
+        <div className="movie-meta">
+          {/* AwardsShows auto-enter every eligible release - there's no real "submission" choice
+              for those, unlike a Festival premiere the player or a CPU studio actively books,
+              so the wording reflects that instead of implying anyone chose to enter. */}
+          {event.type === 'AwardsShow'
+            ? `${event.submittedMovieIds.length} movie(s) eligible`
+            : `${event.submittedMovieIds.length} film(s) submitted`}
+        </div>
       </div>
 
       {steps.length === 0 && (

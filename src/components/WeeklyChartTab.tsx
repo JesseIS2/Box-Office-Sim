@@ -47,6 +47,7 @@ export function WeeklyChartTab({ movies, studios, playerStudioId, onSelectMovie 
                 <span className={changePct >= 0 ? 'stat-up' : 'stat-down'}> ({changePct >= 0 ? '+' : ''}{changePct}%)</span>
               )}
             </div>
+            <div className="movie-meta">Opening Gross: {formatMoney(movie.boxOffice[0]?.gross ?? 0)}</div>
             <div className="movie-meta">Total Gross: {formatMoney(total)}</div>
           </div>
         );

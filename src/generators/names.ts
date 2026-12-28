@@ -27,3 +27,38 @@ export function randomName(): { firstName: string; lastName: string; fullName: s
   const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
   return { firstName, lastName, fullName: `${firstName} ${lastName}` };
 }
+
+const MIDDLE_INITIALS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+// The industry is generated far larger than FIRST_NAMES.length * LAST_NAMES.length (~6,972
+// combinations), so plain first+last collisions are not just possible but guaranteed by the
+// pigeonhole principle - every name handed out here must be checked against `used` (the
+// caller's running set of names already assigned) so no two people in the industry ever end
+// up with the same name. A collision is disambiguated with a middle initial first (~26x more
+// combinations - "James A. Smith"), and only falls back to a numeric suffix ("James Smith 2")
+// if even that runs out, which should never happen in practice.
+export function uniqueFullName(used: Set<string>): string {
+  const { firstName, lastName, fullName } = randomName();
+  if (!used.has(fullName)) {
+    used.add(fullName);
+    return fullName;
+  }
+
+  const shuffledInitials = [...MIDDLE_INITIALS].sort(() => Math.random() - 0.5);
+  for (const initial of shuffledInitials) {
+    const withInitial = `${firstName} ${initial}. ${lastName}`;
+    if (!used.has(withInitial)) {
+      used.add(withInitial);
+      return withInitial;
+    }
+  }
+
+  let suffix = 2;
+  let withSuffix = `${fullName} ${suffix}`;
+  while (used.has(withSuffix)) {
+    suffix += 1;
+    withSuffix = `${fullName} ${suffix}`;
+  }
+  used.add(withSuffix);
+  return withSuffix;
+}

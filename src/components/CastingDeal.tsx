@@ -43,7 +43,9 @@ export function CastingDeal({
   onConfirmActor,
   onCancel
 }: CastingDealProps) {
-  const unfilledCharacters = characters.filter((c) => !c.actorId);
+  // A character with a gender set can only be played by an actor of that gender; one with
+  // no gender set (the player left it unspecified) can be cast by anyone.
+  const unfilledCharacters = characters.filter((c) => !c.actorId && (!c.gender || c.gender === person.gender));
   const [role, setRole] = useState<Role>(bestRole(person));
   const [characterId, setCharacterId] = useState<string>(unfilledCharacters[0]?.id ?? '');
   const [deal, setDeal] = useState<Deal>(recommendedDeal(person));
@@ -142,7 +144,11 @@ export function CastingDeal({
       {role === 'Actor' && (
         <div className="casting-deal-section">
           {unfilledCharacters.length === 0 ? (
-            <span className="character-unfilled">No open characters to cast - add one, or unassign someone first.</span>
+            <span className="character-unfilled">
+              {characters.some((c) => !c.actorId)
+                ? `No open characters matching ${person.name}'s gender (${person.gender}) - the remaining unfilled roles are written for the other gender.`
+                : 'No open characters to cast - add one, or unassign someone first.'}
+            </span>
           ) : (
             <label>
               As character:{' '}

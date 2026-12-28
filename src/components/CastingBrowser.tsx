@@ -13,6 +13,12 @@ import { formatMoney } from '../utils/format';
 type CrewRole = CrewMember['role'];
 type SortBy = 'fame' | 'fit' | 'energy' | 'salary' | 'name';
 
+// Module-level, not component state - hiring a cast/crew member through the push-navigation
+// flow (onSelectPerson) navigates away to a Person/Contract page and back, which unmounts
+// and remounts this component via the page stack, so a plain useState here would reset to
+// the default every time. Living outside the component survives that remount.
+let lastSortBy: SortBy = 'fame';
+
 const SORT_LABELS: Record<SortBy, string> = {
   fame: 'Fame',
   fit: 'Best Fit',
@@ -63,7 +69,11 @@ export function CastingBrowser({
 }: CastingBrowserProps) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<Role | ''>('');
-  const [sortBy, setSortBy] = useState<SortBy>('fame');
+  const [sortBy, setSortByState] = useState<SortBy>(lastSortBy);
+  const setSortBy = (next: SortBy) => {
+    lastSortBy = next;
+    setSortByState(next);
+  };
   const [castingPersonId, setCastingPersonId] = useState<string | null>(null);
 
   const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);

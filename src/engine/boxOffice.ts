@@ -38,6 +38,15 @@ function blockbusterBonus(budget: number, marketingSpend: number): number {
   return Math.sqrt((combinedSpend - BLOCKBUSTER_SPEND_THRESHOLD) / 1_000_000) * BLOCKBUSTER_BONUS_COEFFICIENT;
 }
 
+// The studio's own standing with audiences - see gameTick.ts, which nudges
+// Studio.reputation up or down after every release based on how well it was reviewed. A
+// studio that keeps putting out well-received movies builds a bigger and bigger opening-
+// weekend draw over time; a studio coasting on flops sees the opposite. Centered on the
+// starting value (50) so a brand-new studio gets neither bonus nor penalty.
+function reputationBoost(studioReputation: number): number {
+  return (studioReputation - 50) * 150_000;
+}
+
 function starPowerBoost(movie: Movie, people: Person[]): number {
   const peopleById = new Map(people.map((p) => [p.id, p]));
   const directorFame = movie.crew
@@ -66,21 +75,44 @@ function weeklyRetentionRate(overallScore: number): number {
 // Called once, the week a movie actually opens (its releaseDate has arrived).
 // franchiseBoost is a dollar amount (see engine/franchise.ts's combinedFranchiseBoost) -
 // 0 for a standalone film with no built-in audience, or a crossover's stacked total.
-export function computeOpeningWeekend(movie: Movie, people: Person[], franchiseBoost = 0): number {
+// studioReputation defaults to the starting value (50, see generators/studioGenerator.ts)
+// so callers that don't track a studio (headless/test code) still get a neutral result.
+// seasonalMultiplier comes from data/boxOfficeEvents.ts's activeSeasonalMultiplier - 1 (no
+// effect) outside any event window.
+export function computeOpeningWeekend(
+  movie: Movie,
+  people: Person[],
+  franchiseBoost = 0,
+  studioReputation = 50,
+  seasonalMultiplier = 1
+): number {
   const opening =
     (BASE_OPENING +
       marketingBoost(movie.marketingSpend ?? 0) +
       budgetBoost(movie.budget) +
       blockbusterBonus(movie.budget, movie.marketingSpend ?? 0) +
       starPowerBoost(movie, people) +
-      franchiseBoost) *
-    randomInRange(0.85, 1.15);
-  return Math.round(opening);
+      franchiseBoost +
+      reputationBoost(studioReputation)) *
+    seasonalMultiplier *
+    // Wider than a single week's wobble should be - box office is genuinely unpredictable,
+    // not just a formula with a light dusting of noise on top (widened 2026-12-28, per
+    // explicit user request for more variability).
+    randomInRange(0.7, 1.35);
+  return Math.round(Math.max(0, opening));
 }
 
 // Called once per subsequent week the movie is still in theaters.
 export function computeNextWeekGross(previousGross: number, overallScore: number): number {
-  return Math.round(previousGross * weeklyRetentionRate(overallScore) * randomInRange(0.85, 1.15));
+  return Math.round(previousGross * weeklyRetentionRate(overallScore) * randomInRange(0.7, 1.3));
+}
+
+// How much a single release nudges the studio's own reputation (see Studio.reputation) -
+// a good review builds it, a bad one erodes it, scaled down so it drifts gradually across
+// many movies rather than swinging wildly on any one release. Clamped by the caller
+// (gameTick.ts) to stay within reputation's documented 1-100 range.
+export function reputationDelta(overallScore: number): number {
+  return (overallScore - 50) / 10;
 }
 
 // A run is finished once it hits the week cap or has dwindled to nothing - no more

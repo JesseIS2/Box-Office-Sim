@@ -8,11 +8,12 @@ import { AwardEvent } from '../types/Awards';
 import { advanceProductionPhase } from './production';
 import { runCpuStudios, scheduleReadyProductions } from './cpuStudio';
 import { computeMovieReview } from './reviews';
-import { computeOpeningWeekend, computeNextWeekGross, isBoxOfficeRunFinished } from './boxOffice';
+import { computeOpeningWeekend, computeNextWeekGross, isBoxOfficeRunFinished, reputationDelta } from './boxOffice';
 import { updateFranchisePopularity, franchisesForMovie, combinedFranchiseBoost } from './franchise';
 import { ensureUpcomingEvents, autoSubmitMovies, advanceAwardEvents, processPremieres } from './awards';
 import { recoverEnergy } from './energy';
-import { addWeeks } from '../utils/date';
+import { addWeeks, parseGameDate } from '../utils/date';
+import { activeSeasonalMultiplier } from '../data/boxOfficeEvents';
 
 // Every studio's cut of its own movies' box office gross, credited back to studio.cash as
 // it comes in - originally a CPU-only fix (studios had no income besides starting cash and
@@ -20,7 +21,7 @@ import { addWeeks } from '../utils/date';
 // so box office is a real revenue stream rather than a display-only stat. This share is a
 // rough "studio's cut," not real accounting (no participation/marketing netting) - just
 // enough to keep production sustainable without studios getting absurdly rich.
-const BOX_OFFICE_REVENUE_SHARE = 0.35;
+export const BOX_OFFICE_REVENUE_SHARE = 0.35;
 
 // On top of their normal cash cut, CPU studios (never the player, who has no equivalent
 // auto-saving behavior) also set aside a slice of every box-office dollar into a separate,
@@ -71,6 +72,9 @@ export function advanceOneWeek(state: GameState): GameState {
     }
   }
 
+  const studiosById = new Map(studios.map((s) => [s.id, s]));
+  const reputationDeltaByStudio = new Map<string, number>();
+
   movies = movies.map((movie) => {
     if (movie.status === 'Announced' && movie.releaseDate && movie.releaseDate <= nextDate) {
       // A film that already premiered at a festival keeps that score - the wide release
@@ -78,7 +82,15 @@ export function advanceOneWeek(state: GameState): GameState {
       const review = movie.review ?? computeMovieReview(movie, people);
       const franchiseById = new Map(franchises.map((f) => [f.id, f]));
       const movieFranchises = franchisesForMovie(movie, seriesById, franchiseById);
-      const opening = computeOpeningWeekend(movie, people, combinedFranchiseBoost(movieFranchises.map((f) => f.popularity)));
+      const reputation = studiosById.get(movie.studioId)?.reputation ?? 50;
+      const seasonalMultiplier = activeSeasonalMultiplier(parseGameDate(movie.releaseDate).week, movie.genres);
+      const opening = computeOpeningWeekend(
+        movie,
+        people,
+        combinedFranchiseBoost(movieFranchises.map((f) => f.popularity)),
+        reputation,
+        seasonalMultiplier
+      );
 
       for (const franchise of movieFranchises) {
         const updated = updateFranchisePopularity(franchise, movie, opening);
@@ -86,6 +98,10 @@ export function advanceOneWeek(state: GameState): GameState {
       }
 
       addRevenue(movie.studioId, opening * BOX_OFFICE_REVENUE_SHARE);
+      reputationDeltaByStudio.set(
+        movie.studioId,
+        (reputationDeltaByStudio.get(movie.studioId) ?? 0) + reputationDelta(review.overallScore)
+      );
       return { ...movie, status: 'Released' as const, review, boxOffice: [{ week: 1, gross: opening }] };
     }
 
@@ -100,15 +116,17 @@ export function advanceOneWeek(state: GameState): GameState {
     return movie;
   });
 
-  if (revenueByStudio.size > 0 || fundByStudio.size > 0) {
+  if (revenueByStudio.size > 0 || fundByStudio.size > 0 || reputationDeltaByStudio.size > 0) {
     studios = studios.map((s) => {
       const revenue = revenueByStudio.get(s.id);
       const fundGain = fundByStudio.get(s.id);
-      if (!revenue && !fundGain) return s;
+      const repDelta = reputationDeltaByStudio.get(s.id);
+      if (!revenue && !fundGain && !repDelta) return s;
       return {
         ...s,
         cash: s.cash + (revenue ?? 0),
-        blockbusterFund: (s.blockbusterFund ?? 0) + (fundGain ?? 0)
+        blockbusterFund: (s.blockbusterFund ?? 0) + (fundGain ?? 0),
+        reputation: Math.round(Math.min(100, Math.max(1, s.reputation + (repDelta ?? 0))))
       };
     });
   }

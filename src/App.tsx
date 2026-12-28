@@ -59,7 +59,7 @@ import { depleteEnergy } from './engine/energy';
 import { contractPrepaymentCost } from './engine/contracts';
 import { franchisesForMovie } from './engine/franchise';
 import { advanceOneWeek, GameState } from './engine/gameTick';
-import { startingGameDate, addWeeks, parseGameDate, WEEKS_PER_YEAR } from './utils/date';
+import { startingGameDate, addWeeks, parseGameDate, WEEKS_PER_YEAR, isGameDate } from './utils/date';
 import { uid } from './utils/id';
 
 type RootTab = 'Dashboard' | 'Hub' | 'Create' | 'People' | 'Franchises';
@@ -114,9 +114,19 @@ function App() {
 
   const current = stack[stack.length - 1];
 
+  // The Create Movie wizard never saves anything until the movie is actually greenlit -
+  // everything typed into it lives only in that component's own local state, so navigating
+  // away mid-wizard silently loses it. Warn before letting either navigation path (a
+  // different top nav tab, or Main Menu) leave while still on that screen.
+  function confirmLeaveCreateMovie(): boolean {
+    if (current.screen !== 'Create') return true;
+    return window.confirm("Leave Create Movie now? This movie hasn't been greenlit yet, so it won't be saved.");
+  }
+
   // Root tabs replace the whole stack (switching top-level tabs abandons wherever you were
   // nested); everything else pushes/pops on top of whatever's there.
   function goToRoot(page: Page) {
+    if (page.screen !== 'Create' && !confirmLeaveCreateMovie()) return;
     setStack([page]);
   }
   function pushPage(page: Page) {
@@ -148,6 +158,7 @@ function App() {
   }, []);
 
   function returnToMainMenu() {
+    if (!confirmLeaveCreateMovie()) return;
     setActiveSlot(null);
     setPeople(null);
     setMovies([]);
@@ -273,10 +284,21 @@ function App() {
     // Characters may still carry the removed 'Non-Binary' gender value - remap those too,
     // same deterministic approach as Person.gender above. Character.gender is optional, so
     // only touch it when present.
-    const legacyMovies = ((savedMovies ?? []) as (Movie & { franchiseId?: string })[]).map((m) => ({
-      ...m,
-      characters: m.characters.map((c) => (c.gender ? { ...c, gender: remapLegacyGender(c.id, c.gender) } : c))
-    }));
+    // A save from before the numbered-week calendar (2026-12-28) has releaseDate in the old
+    // ISO format, which no longer compares meaningfully against the new week-format clock -
+    // an Announced movie's scheduled release is cleared (and its status reverted to
+    // InProduction, so it gets rescheduled normally) rather than left stuck on a date that
+    // can never arrive. A Released movie's releaseDate is left as-is - it's a historical
+    // record now, not something the sim schedules against.
+    const legacyMovies = ((savedMovies ?? []) as (Movie & { franchiseId?: string })[]).map((m) => {
+      const needsReleaseDateReset = m.status === 'Announced' && !isGameDate(m.releaseDate);
+      return {
+        ...m,
+        status: needsReleaseDateReset ? 'InProduction' : m.status,
+        releaseDate: needsReleaseDateReset ? undefined : m.releaseDate,
+        characters: m.characters.map((c) => (c.gender ? { ...c, gender: remapLegacyGender(c.id, c.gender) } : c))
+      };
+    });
     const legacyFranchises = (savedFranchises ?? []) as (Franchise & { movieIds?: string[] })[];
     const needsMigration = legacyFranchises.some((f) => !f.seriesIds);
 
@@ -327,13 +349,19 @@ function App() {
       setStudios(list);
     }
 
-    const clock = savedClock ?? { currentDate: startingGameDate() };
-    if (!savedClock) saveGameClock(clock);
+    // A save from before the numbered-week calendar predates isGameDate - reset the clock to
+    // the new calendar's start rather than keep comparing an ISO date against week-format
+    // dates everywhere (see the movie releaseDate comment above for the same reasoning).
+    const calendarNeedsReset = !!savedClock && !isGameDate(savedClock.currentDate);
+    const clock = savedClock && !calendarNeedsReset ? savedClock : { currentDate: startingGameDate() };
+    if (!savedClock || calendarNeedsReset) saveGameClock(clock);
     setGameClock(clock);
 
     // Award events are seeded once the current date is known, so the very first
-    // instance of each festival/awards show lands on the right year.
-    const seeded = ensureUpcomingEvents(savedEvents ?? [], clock.currentDate);
+    // instance of each festival/awards show lands on the right year. A pre-migration
+    // event's own dates are just as stale as the clock was, so start fresh rather than try
+    // to reuse them.
+    const seeded = ensureUpcomingEvents(calendarNeedsReset ? [] : savedEvents ?? [], clock.currentDate);
     setAwardEvents(seeded);
     saveAwardEvents(seeded);
 
@@ -823,9 +851,16 @@ function App() {
     if (!movie) return <p className="placeholder-note">That movie isn't around anymore.</p>;
     const isOwnMovie = movie.studioId === playerStudio!.id;
     const isOwnInProduction = isOwnMovie && movie.status === 'InProduction';
+    // A movie booked to premiere at a festival (see Movie.premiereEventId) can't also have
+    // its release scheduled until that premiere has actually happened (movie.review gets
+    // set then, see engine/awards.ts's processPremieres) - otherwise the player could
+    // schedule a wide release that lands before, or clashes with, the festival showing it's
+    // still waiting on.
+    const awaitingFestivalPremiere = !!movie.premiereEventId && !movie.review;
     // Once scheduled, a movie leaves 'InProduction' for 'Announced' but its release date
     // should still be changeable right up until it actually releases.
-    const canOpenScheduler = isOwnMovie && (movie.status === 'InProduction' || movie.status === 'Announced');
+    const canOpenScheduler =
+      isOwnMovie && !awaitingFestivalPremiere && (movie.status === 'InProduction' || movie.status === 'Announced');
 
     return (
       <MoviePage
@@ -839,6 +874,7 @@ function App() {
         onSelectFranchise={(franchiseId) => pushPage({ screen: 'FranchiseProfile', franchiseId })}
         onOpenCasting={isOwnInProduction ? () => pushPage({ screen: 'Casting', movieId: movie.id }) : undefined}
         onOpenScheduler={canOpenScheduler ? () => pushPage({ screen: 'Scheduler', movieId: movie.id }) : undefined}
+        awaitingFestivalPremiere={isOwnMovie && awaitingFestivalPremiere}
       />
     );
   }

@@ -15,12 +15,19 @@ export function createPlayerStudio(name = 'Untitled Pictures', cash: number = ST
 }
 
 // Fictional rival studios, not real ones - same reasoning as the fictional festivals/awards.
+// Expanded from 5 to 8 (2026-12-28, per explicit user request for a bigger industry overall
+// - too few movies were being released per year, Oscar-eligible pool included) - more
+// studios greenlighting in parallel is a simpler, more realistic lever than making any one
+// studio greenlight faster.
 const CPU_STUDIO_NAMES = [
   'Silver Arc Pictures',
   'Northline Entertainment',
   'Vantage Media',
   'Echo Ridge Films',
-  'Crown & Anchor Studios'
+  'Crown & Anchor Studios',
+  'Blackwood Pictures',
+  'Harborlight Films',
+  'Redstone Media Group'
 ];
 
 export function createCpuStudios(): Studio[] {

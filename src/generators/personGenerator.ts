@@ -1,6 +1,6 @@
 import { Gender, Person, PRIMARY_SKILL_OF_ROLE, Role, ROLES, Skill, SKILLS } from '../types/Person';
 import { Genre, GENRES } from '../types/Genre';
-import { randomName } from './names';
+import { uniqueFullName } from './names';
 import { uid } from '../utils/id';
 
 const ROLE_WEIGHTS: Record<Role, number> = {
@@ -114,13 +114,13 @@ export function remapLegacyGender(id: string, gender: string | undefined): Gende
   return deterministicGender(id);
 }
 
-export function generatePerson(): Person {
+export function generatePerson(usedNames: Set<string>): Person {
   const roles = pickRoles();
   const skills = generateSkills(roles);
   const primarySkills = roles.map((r) => skills[PRIMARY_SKILL_OF_ROLE[r]]);
   const primarySkillAvg = primarySkills.reduce((a, b) => a + b, 0) / primarySkills.length;
   const fame = generateFame(primarySkillAvg);
-  const { fullName } = randomName();
+  const fullName = uniqueFullName(usedNames);
 
   return {
     id: uid('person'),
@@ -145,5 +145,6 @@ export const INDUSTRY_PAGE_COUNT = 400;
 export const DEFAULT_INDUSTRY_SIZE = PEOPLE_PAGE_SIZE * INDUSTRY_PAGE_COUNT;
 
 export function generateIndustry(count = DEFAULT_INDUSTRY_SIZE): Person[] {
-  return Array.from({ length: count }, () => generatePerson());
+  const usedNames = new Set<string>();
+  return Array.from({ length: count }, () => generatePerson(usedNames));
 }

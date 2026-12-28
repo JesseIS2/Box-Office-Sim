@@ -40,3 +40,12 @@ export function weeksBetween(a: string, b: string): number {
 export function startingGameDate(): string {
   return formatGameDate(START_YEAR, 1);
 }
+
+// True for a well-formed "<year>-W<week>" string. Saves made before 2026-12-28 stored real
+// ISO calendar dates ("2026-11-15") instead - this tells those apart so App.tsx's
+// continueSlot can reset the few fields that depend on the calendar format rather than
+// silently comparing two incompatible date shapes (which parses to NaN, not a crash, but
+// shows as "Week NaN" and never advances anything date-gated).
+export function isGameDate(date: string | undefined): date is string {
+  return typeof date === 'string' && /^\d+-W\d{2}$/.test(date);
+}
