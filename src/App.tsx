@@ -53,6 +53,7 @@ import { MoviePage } from './components/MoviePage';
 import { FranchisePage } from './components/FranchisePage';
 import { ReleaseScheduler } from './components/ReleaseScheduler';
 import { VersionBanner } from './components/VersionBanner';
+import { ConfirmModalHost } from './components/ConfirmModalHost';
 import { ensureUpcomingEvents } from './engine/awards';
 import { computeProductionBudget } from './engine/budget';
 import { depleteEnergy } from './engine/energy';
@@ -119,15 +120,15 @@ function App() {
   // everything typed into it lives only in that component's own local state, so navigating
   // away mid-wizard silently loses it. Warn before letting either navigation path (a
   // different top nav tab, or Main Menu) leave while still on that screen.
-  function confirmLeaveCreateMovie(): boolean {
+  async function confirmLeaveCreateMovie(): Promise<boolean> {
     if (current.screen !== 'Create') return true;
     return confirmDialog("Leave Create Movie now? This movie hasn't been greenlit yet, so it won't be saved.");
   }
 
   // Root tabs replace the whole stack (switching top-level tabs abandons wherever you were
   // nested); everything else pushes/pops on top of whatever's there.
-  function goToRoot(page: Page) {
-    if (page.screen !== 'Create' && !confirmLeaveCreateMovie()) return;
+  async function goToRoot(page: Page) {
+    if (page.screen !== 'Create' && !(await confirmLeaveCreateMovie())) return;
     setStack([page]);
   }
   function pushPage(page: Page) {
@@ -158,8 +159,8 @@ function App() {
     refreshMainMenu();
   }, []);
 
-  function returnToMainMenu() {
-    if (!confirmLeaveCreateMovie()) return;
+  async function returnToMainMenu() {
+    if (!(await confirmLeaveCreateMovie())) return;
     setActiveSlot(null);
     setPeople(null);
     setMovies([]);
@@ -911,6 +912,7 @@ function App() {
       <>
         <MainMenuPage slots={saveSlots} onNewGame={() => setAppPhase('newGame')} onContinue={continueSlot} onDelete={deleteSlot} />
         <VersionBanner />
+        <ConfirmModalHost />
       </>
     );
   }
@@ -920,6 +922,7 @@ function App() {
       <>
         <NewGamePage onBack={() => setAppPhase('mainMenu')} onBegin={startNewGame} />
         <VersionBanner />
+        <ConfirmModalHost />
       </>
     );
   }
@@ -929,6 +932,7 @@ function App() {
       <div className="main-menu">
         <p className="placeholder-note">Loading the industry…</p>
         <VersionBanner />
+        <ConfirmModalHost />
       </div>
     );
   }
@@ -936,6 +940,7 @@ function App() {
   return (
     <div>
       <VersionBanner />
+      <ConfirmModalHost />
       <header className="app-header">
         <h1>Box Office Sim</h1>
         <nav className="tab-nav">

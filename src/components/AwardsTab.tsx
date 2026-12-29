@@ -114,8 +114,8 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
                       <button
                         type="button"
                         className="remove-btn"
-                        onClick={() => {
-                          if (confirmDialog(`Unsubmit "${movie.title}" from ${event.name}?`)) {
+                        onClick={async () => {
+                          if (await confirmDialog(`Unsubmit "${movie.title}" from ${event.name}?`)) {
                             onUnsubmit(event.id, movie.id);
                           }
                         }}
@@ -132,14 +132,14 @@ export function AwardsTab({ events, movies, currentDate, playerStudioId, onSubmi
               <div className="award-submit">
                 <select
                   defaultValue=""
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const movieId = e.target.value;
                     e.target.value = '';
                     if (!movieId) return;
                     const movie = movieById.get(movieId);
                     if (!movie) return;
                     const isPremiere = movie.status !== 'Released';
-                    const confirmed = confirmDialog(
+                    const confirmed = await confirmDialog(
                       isPremiere
                         ? `Submit "${movie.title}" to ${event.name}? This books it as that festival's premiere - only one festival can be booked per film, and its review will come from this showing.`
                         : `Submit "${movie.title}" to ${event.name}?`
